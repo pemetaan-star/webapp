@@ -8,14 +8,31 @@ type OverviewRow = {
   id: string;
   name: string;
   area: string;
+  date: string;
   status: "Aktif" | "Baru" | "Tidak aktif" | "Perlu verifikasi";
   qc: "Valid" | "Pending" | "Perlu perbaikan";
+  qcDuplikasi?: string;
+  coordinatorReviewDuplikasi?: string;
+  address?: string;
   coordinates?: string;
   hotspotCode?: string;
   visitNumber?: number;
   createdAt?: string;
   visitedAt?: string;
+  enumeratorName?: string;
 };
+
+type DuplicateCandidate = {
+  first: OverviewRow;
+  second: OverviewRow;
+  distanceMeters: number;
+  nameSimilarity: number;
+};
+
+const DUPLICATE_NEARBY_METERS = 120;
+const DUPLICATE_VERY_CLOSE_METERS = 20;
+const DUPLICATE_NAME_SIMILARITY = 0.68;
+const DUPLICATE_VISIBLE_LIMIT = 5;
 
 const mapDateFormatter = new Intl.DateTimeFormat("id-ID", {
   day: "2-digit",
@@ -61,6 +78,51 @@ function parseCoordinates(value?: string) {
   return { lat, lng };
 }
 
+function normalizePlaceName(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function editDistance(first: string, second: string) {
+  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  for (let firstIndex = 1; firstIndex <= first.length; firstIndex += 1) {
+    const current = [firstIndex];
+    for (let secondIndex = 1; secondIndex <= second.length; secondIndex += 1) {
+      current[secondIndex] = Math.min(
+        (current[secondIndex - 1] ?? 0) + 1,
+        (previous[secondIndex] ?? 0) + 1,
+        (previous[secondIndex - 1] ?? 0) + (first[firstIndex - 1] === second[secondIndex - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[second.length] ?? Math.max(first.length, second.length);
+}
+
+function placeNameSimilarity(first: string, second: string) {
+  const normalizedFirst = normalizePlaceName(first);
+  const normalizedSecond = normalizePlaceName(second);
+  const longestName = Math.max(normalizedFirst.length, normalizedSecond.length);
+  if (!longestName) return 0;
+  return 1 - editDistance(normalizedFirst, normalizedSecond) / longestName;
+}
+
+function distanceBetween(first: { lat: number; lng: number }, second: { lat: number; lng: number }) {
+  const earthRadiusMeters = 6_371_000;
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDifference = toRadians(second.lat - first.lat);
+  const longitudeDifference = toRadians(second.lng - first.lng);
+  const haversine = Math.sin(latitudeDifference / 2) ** 2
+    + Math.cos(toRadians(first.lat)) * Math.cos(toRadians(second.lat))
+    * Math.sin(longitudeDifference / 2) ** 2;
+  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(haversine));
+}
+
 function getHotspotIdentity(row: OverviewRow) {
   const hotspotCode = row.hotspotCode?.trim().toUpperCase();
   if (hotspotCode) return `code:${hotspotCode}`;
@@ -94,6 +156,45 @@ function getLatestHotspots(rows: OverviewRow[]) {
   return Array.from(latestByHotspot.values());
 }
 
+function findDuplicateCandidates(rows: OverviewRow[]) {
+  const candidates: DuplicateCandidate[] = [];
+  for (let firstIndex = 0; firstIndex < rows.length; firstIndex += 1) {
+    const first = rows[firstIndex];
+    const firstCoordinates = first ? parseCoordinates(first.coordinates) : null;
+    if (!first || !firstCoordinates) continue;
+
+    for (let secondIndex = firstIndex + 1; secondIndex < rows.length; secondIndex += 1) {
+      const second = rows[secondIndex];
+      const secondCoordinates = second ? parseCoordinates(second.coordinates) : null;
+      if (!second || !secondCoordinates) continue;
+
+      const distanceMeters = distanceBetween(firstCoordinates, secondCoordinates);
+      if (distanceMeters > DUPLICATE_NEARBY_METERS) continue;
+      const nameSimilarity = placeNameSimilarity(first.name, second.name);
+      if (nameSimilarity < DUPLICATE_NAME_SIMILARITY && distanceMeters > DUPLICATE_VERY_CLOSE_METERS) continue;
+      candidates.push({ first, second, distanceMeters, nameSimilarity });
+    }
+  }
+  return candidates.sort((first, second) =>
+    second.nameSimilarity - first.nameSimilarity || first.distanceMeters - second.distanceMeters,
+  );
+}
+
+function duplicationDecision(value?: string) {
+  const normalized = value?.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (normalized === "ada" || normalized === "ya") return "Ada indikasi";
+  if (normalized === "tidak_ada" || normalized === "tidak") return "Tidak ada indikasi";
+  return "Belum diisi";
+}
+
+function hasConflictingDuplicationDecisions(row: OverviewRow) {
+  const coordinatorDecision = duplicationDecision(row.coordinatorReviewDuplikasi);
+  const analystDecision = duplicationDecision(row.qcDuplikasi);
+  return coordinatorDecision !== "Belum diisi"
+    && analystDecision !== "Belum diisi"
+    && coordinatorDecision !== analystDecision;
+}
+
 function MapMarkerSymbol({ status }: { status: OverviewRow["status"] }) {
   const marker = hotspotStatusDetails[status];
   return <svg className={`map-marker-symbol ${marker.className}`} viewBox="0 0 30 38" aria-hidden="true">
@@ -108,12 +209,28 @@ function MapMarkerSymbol({ status }: { status: OverviewRow["status"] }) {
   </svg>;
 }
 
-export function DashboardOverview({ rows }: { rows: OverviewRow[] }) {
+export function DashboardOverview({
+  rows,
+  canReviewDuplicates,
+  loading,
+  onInspect,
+}: {
+  rows: OverviewRow[];
+  canReviewDuplicates: boolean;
+  loading: boolean;
+  onInspect: (submissionId: string) => void;
+}) {
   const latestHotspots = useMemo(() => getLatestHotspots(rows), [rows]);
+  const duplicateCandidates = useMemo(() => findDuplicateCandidates(latestHotspots), [latestHotspots]);
   const coordinateCount = latestHotspots.filter((row) => parseCoordinates(row.coordinates) !== null).length;
   const legendStatuses = hotspotStatusOrder.filter((status) => latestHotspots.some((row) => row.status === status));
 
   return <section className="real-overview" aria-label="Peta sebaran hotspot"><article className="panel map-panel">
+    {canReviewDuplicates && <DuplicateValidationQueue
+      candidates={duplicateCandidates}
+      loading={loading}
+      onInspect={onInspect}
+    />}
     <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${latestHotspots.length} hotspot unik; ${coordinateCount} memiliki koordinat kunjungan terbaru. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" />
     <div className="hotspot-map-legend" aria-label="Legenda peta">
       {legendStatuses.map((status) => <span key={status}><MapMarkerSymbol status={status} />{status}</span>)}
@@ -121,6 +238,69 @@ export function DashboardOverview({ rows }: { rows: OverviewRow[] }) {
     <p className="hotspot-map-help">Pilih klaster untuk memperbesar peta; pilih penanda untuk melihat detail hotspot.</p>
     <RealLeafletMap rows={latestHotspots} />
   </article></section>;
+}
+
+function DuplicateValidationQueue({
+  candidates,
+  loading,
+  onInspect,
+}: {
+  candidates: DuplicateCandidate[];
+  loading: boolean;
+  onInspect: (submissionId: string) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleCandidates = showAll ? candidates : candidates.slice(0, DUPLICATE_VISIBLE_LIMIT);
+
+  return <section className="duplicate-review-queue" aria-labelledby="duplicate-review-title">
+    <div className="duplicate-review-heading">
+      <div>
+        <p className="eyebrow">Perlu validasi manual</p>
+        <h3 id="duplicate-review-title">Dugaan lokasi duplikat <span>{candidates.length}</span></h3>
+        <p>Pasangan dengan koordinat berdekatan dan nama mirip ditampilkan sebagai indikasi, bukan keputusan duplikat.</p>
+      </div>
+    </div>
+    {loading && candidates.length === 0
+      ? <p className="duplicate-review-empty">Memuat catatan hotspot...</p>
+      : candidates.length === 0
+        ? <p className="duplicate-review-empty">Belum ada pasangan yang memenuhi kriteria kedekatan koordinat dan kemiripan nama.</p>
+        : <div className="duplicate-review-list">
+          {visibleCandidates.map((candidate) => {
+            const distanceLabel = `${Math.max(1, Math.round(candidate.distanceMeters))} m`;
+            const similarityLabel = `${Math.round(candidate.nameSimilarity * 100)}%`;
+            const hasQcConflict = hasConflictingDuplicationDecisions(candidate.first)
+              || hasConflictingDuplicationDecisions(candidate.second);
+            return <article className="duplicate-review-item" key={`${candidate.first.id}:${candidate.second.id}`}>
+              <div className="duplicate-review-evidence">
+                <strong>Jarak {distanceLabel}</strong>
+                <span>Kemiripan nama {similarityLabel}</span>
+                {hasQcConflict && <span className="duplicate-review-conflict">Catatan pemeriksa tentang duplikasi berbeda</span>}
+              </div>
+              <div className="duplicate-review-pair">
+                {[candidate.first, candidate.second].map((hotspot) => (
+                  <div className="duplicate-review-record" key={hotspot.id}>
+                    <strong>{hotspot.hotspotCode || "Tanpa kode"} · {hotspot.name}</strong>
+                    <span>{hotspot.area}</span>
+                    {hotspot.address && <span>Alamat: {hotspot.address}</span>}
+                    <span>Koordinat {hotspot.coordinates || "—"}</span>
+                    <span>Kunjungan {hotspot.visitNumber || 1} · {hotspot.date} · QC {hotspot.qc}</span>
+                    <span>Duplikasi · Koordinator: {duplicationDecision(hotspot.coordinatorReviewDuplikasi)} · Analis: {duplicationDecision(hotspot.qcDuplikasi)}</span>
+                    <span>Enumerator: {hotspot.enumeratorName || "Tidak tercatat"}</span>
+                    <button type="button" className="duplicate-review-open" onClick={() => onInspect(hotspot.id)}>
+                      Lihat detail data
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </article>;
+          })}
+          {candidates.length > DUPLICATE_VISIBLE_LIMIT && <button
+            type="button"
+            className="analytics-show-all"
+            onClick={() => setShowAll((value) => !value)}
+          >{showAll ? "Tampilkan lebih sedikit" : `Tampilkan semua ${candidates.length} pasangan`}</button>}
+        </div>}
+  </section>;
 }
 
 function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {

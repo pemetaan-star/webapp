@@ -346,6 +346,11 @@ export default function Home() {
     setShowQcModal(false);
   }, [supervisionSessions]);
 
+  const handleInspectDuplicateCandidate = useCallback((submissionId: string) => {
+    const hotspot = displayedHotspotRows.find((row) => row.id === submissionId);
+    if (hotspot) handleViewHotspot(hotspot);
+  }, [displayedHotspotRows, handleViewHotspot]);
+
   const handleReviseHotspot = useCallback((hotspot: Hotspot) => {
     setRevisionSubmission(hotspot);
     setAdminEditingSubmission(false);
@@ -858,7 +863,12 @@ export default function Home() {
                   </section>
                   <FinalDataExport user={authUser} />
                   <DashboardAnalytics summary={dashboardSummary} canLoadMore={submissionCursor !== null} onLoadMore={() => void loadMoreSubmissions()} loading={dashboardSummaryLoading} />
-                  <DashboardOverview rows={hotspotRows} />
+                  <DashboardOverview
+                    rows={displayedHotspotRows}
+                    canReviewDuplicates={isReviewer}
+                    loading={dataLoading}
+                    onInspect={handleInspectDuplicateCandidate}
+                  />
                 </>
                 : <section className="supervision-dashboard">
                   <div className="panel supervision-dashboard-heading"><div><p className="eyebrow">Supervisi lapangan</p><h2>Kelola dan pantau sesi supervisi</h2><p>Buat sesi supervisi baru atau lihat riwayat sesi yang pernah dibuat.</p></div><button type="button" className="button button-primary" onClick={() => { setInitialSupervisionSubmissionId(null); setShowSupervisionForm(true); }}>＋ Buat supervisi</button></div>

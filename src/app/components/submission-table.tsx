@@ -57,7 +57,7 @@ export const SubmissionTable = memo(function SubmissionTable({
     <div className="table-wrap"><table>
       <thead><tr><th>NAMA ENUMERATOR</th><th>TANGGAL</th><th>NAMA HOTSPOT</th><th>WILAYAH</th><th>POPULASI KUNCI</th><th>STATUS HOTSPOT</th><th>TAHAP WORKFLOW</th><th>AKSI</th></tr></thead>
       <tbody>{filteredRows.map((hotspot) => <tr key={hotspot.id} data-workflow-stage={hotspot.workflowStage} data-follow-up={hotspot.workflowStage === "coordinator_review" && hotspot.coordinatorReviewStatus === "Pending" ? "true" : undefined}>
-        <td>{hotspot.enumeratorName || "Nama belum diatur"}</td><td>{hotspot.date}</td><td><strong>{hotspot.name}</strong></td><td>{hotspot.area}</td>
+        <td>{hotspot.enumeratorName || "Nama belum diatur"}</td><td>{hotspot.date}</td>        <td><div className="submission-hotspot-label"><strong>{hotspot.name}</strong>{hotspot.hotspotCode && <small>Kode {hotspot.hotspotCode} · Kunjungan {hotspot.visitNumber || 1}</small>}</div></td><td>{hotspot.area}</td>
         <td>{displayPopulation(hotspot.population)}</td><td><span className={`status-badge ${statusClass[hotspot.status]}`}><i />{hotspot.status}</span></td>
         <td><span className="workflow-badge" data-stage={hotspot.workflowStage}>{workflowStageLabels[hotspot.workflowStage]}</span></td>
         <td><button className="row-action" onClick={() => onView(hotspot)} aria-label={`Lihat detail ${hotspot.name}`}>→</button>

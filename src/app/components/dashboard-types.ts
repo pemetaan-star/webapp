@@ -47,6 +47,7 @@ export type Hotspot = {
   documentFileId?: string;
   documentUrl?: string;
   qcNote?: string;
+  qcDuplikasi?: string;
   qcInspector?: string;
   qcDate?: string;
   coordinatorReviewStatus?: "Valid" | "Pending" | "Perlu perbaikan";
