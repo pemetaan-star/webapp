@@ -17,6 +17,7 @@ export type DashboardIconName =
   | "clipboardCheck"
   | "list"
   | "chart"
+  | "download"
   | "check";
 
 const iconShapes: Record<DashboardIconName, ReactNode> = {
@@ -36,6 +37,7 @@ const iconShapes: Record<DashboardIconName, ReactNode> = {
   clipboardCheck: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4.5h6a1.5 1.5 0 0 0-3-1 1.5 1.5 0 0 0-3 1ZM8 13l2.5 2.5L16 10" /></>,
   list: <><path d="M9 6h12M9 12h12M9 18h12" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></>,
   chart: <><path d="M4 20V10m5 10V4m5 16v-7m5 7V7M2 20h20" /></>,
+  download: <><path d="M12 3v12m-5-5 5 5 5-5M5 21h14" /></>,
   check: <><path d="m5 12 4 4L19 6" /></>,
 };
 

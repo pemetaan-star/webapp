@@ -782,3 +782,9 @@ button, input, select { font: inherit; } button { cursor: pointer; }
   .action-confirmation-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .action-confirmation-actions .button { width: 100%; padding: 0 10px; }
 }
+.kpi-top { position: relative; z-index: 1; }
+.panel-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.card-download-button { display: inline-grid; flex: 0 0 auto; width: 32px; height: 32px; place-items: center; padding: 7px; border: 1px solid #dfe7ed; border-radius: 9px; color: #607286; background: #fff; cursor: pointer; transition: border-color 160ms ease, color 160ms ease, background 160ms ease; }
+.card-download-button svg { width: 16px; height: 16px; }
+.card-download-button:hover { border-color: #9bd5ce; color: var(--teal); background: #effaf8; }
+.card-download-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
