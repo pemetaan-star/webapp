@@ -14,7 +14,22 @@ type OverviewRow = {
   hotspotCode?: string;
   visitNumber?: number;
   createdAt?: string;
+  visitedAt?: string;
 };
+
+const mapDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+function visitLabel(row: OverviewRow) {
+  const dateValue = new Date(row.visitedAt || row.createdAt || "");
+  const visitDate = Number.isNaN(dateValue.getTime()) ? "" : ` (${mapDateFormatter.format(dateValue)})`;
+  const identity = [row.hotspotCode?.trim(), row.name].filter(Boolean).join(" - ");
+  return `${identity}${identity ? " - " : ""}Kunjungan ${row.visitNumber || 1}${visitDate}`;
+}
 
 const hotspotStatusDetails: Record<OverviewRow["status"], { color: string; shadowColor: string; className: string }> = {
   Aktif: { color: "#0f9f94", shadowColor: "#08645e", className: "map-marker-status-active" },
@@ -186,7 +201,7 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
         points.forEach(({ row, lat, lng }, index) => {
           const popup = document.createElement("div");
           const name = document.createElement("strong");
-          name.textContent = row.name;
+          name.textContent = visitLabel(row);
           popup.append(name, document.createElement("br"), document.createTextNode(row.area), document.createElement("br"), document.createTextNode(`Status hotspot: ${row.status}`), document.createElement("br"), document.createTextNode(`Status pemeriksaan: ${row.qc}`));
           const marker = hotspotStatusDetails[row.status];
           const gradientId = `hotspot-pin-gradient-${index}`;
@@ -197,7 +212,7 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
             iconAnchor: [11, 28],
             popupAnchor: [0, -26],
           });
-          leaflet.marker([lat, lng], { icon, title: `${row.name} · ${row.status}` }).bindPopup(popup).addTo(layer);
+          leaflet.marker([lat, lng], { icon, title: `${visitLabel(row)} · ${row.status}` }).bindPopup(popup).addTo(layer);
         });
         if (points.length === 1) currentMap.setView([points[0].lat, points[0].lng], 14);
         if (points.length > 1) currentMap.fitBounds(points.map((point) => [point.lat, point.lng] as [number, number]), { padding: [24, 24], maxZoom: 15 });
@@ -215,7 +230,7 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
     <details className="map-text-alternative">
       <summary>Daftar teks lokasi pada peta ({points.length})</summary>
       {points.length > 0 ? <ul>{points.map(({ row }) => <li key={row.id}>
-        <strong>{row.name}</strong>
+        <strong>{visitLabel(row)}</strong>
         <span>{row.area} · {row.status} · {row.qc} · Koordinat {row.coordinates}</span>
       </li>)}</ul> : <p>Belum ada lokasi berkoordinat untuk ditampilkan.</p>}
     </details>

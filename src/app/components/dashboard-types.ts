@@ -13,6 +13,7 @@ export type Hotspot = {
   workflowUpdatedByRole?: string;
   workflowHistory?: Array<{ stage: WorkflowStage; role: string; uid: string; actorName?: string; at: string; note?: string }>;
   createdAt: string;
+  visitedAt?: string;
   hotspotCode?: string;
   visitType?: "initial" | "follow_up";
   visitNumber?: number;

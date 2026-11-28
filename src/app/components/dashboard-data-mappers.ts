@@ -24,6 +24,7 @@ export async function mapSubmissionSnapshot(snapshot: { docs: DocumentSnapshot<D
       .filter((document) => document.name || document.fileId || document.url);
     const primaryDocument = documents[0];
     const createdAtValue = data.createdAt?.toDate ? data.createdAt.toDate() : new Date(String(data.createdAt || ""));
+    const visitedAtValue = data.visitedAt?.toDate ? data.visitedAt.toDate() : new Date(String(data.visitedAt || ""));
     const workflowHistory = Array.isArray(data.workflowHistory)
       ? data.workflowHistory
         .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
@@ -62,6 +63,7 @@ export async function mapSubmissionSnapshot(snapshot: { docs: DocumentSnapshot<D
       hotspotCode: String(data.kodeHotspot || ""),
       visitType: data.visitType === "follow_up" ? "follow_up" : "initial",
       visitNumber: Number.isInteger(Number(data.visitNumber)) && Number(data.visitNumber) > 0 ? Number(data.visitNumber) : undefined,
+      visitedAt: Number.isNaN(visitedAtValue.getTime()) ? "" : visitedAtValue.toISOString(),
       previousVisitId: String(data.previousVisitId || ""),
       verificationStatus: String(data.statusVerifikasi || ""),
       coordinates: String(data.koordinat || ""),
