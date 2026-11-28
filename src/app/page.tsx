@@ -4,8 +4,7 @@ import dynamic from "next/dynamic";
 import NextImage from "next/image";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { arrayUnion, collection, doc, getDoc, getDocs, limit, query, updateDoc, where, writeBatch } from "firebase/firestore";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { auth, db, firebaseConfigured } from "@/lib/firebase";
 import { Kpi, PanelHeading } from "@/app/components/dashboard";
 import { DashboardLoading } from "@/app/components/dashboard-loading";
@@ -37,6 +36,8 @@ type PendingConfirmation =
   | { kind: "hotspot-delete"; hotspot: Hotspot }
   | { kind: "user-delete"; user: UserProfile }
   | { kind: "supervision-cancel"; session: SupervisionSession };
+
+type DashboardTab = "data" | "progress" | "analytics" | "supervision";
 
 function normalizeUserProfile(id: string, data: Record<string, unknown>) {
   const profile = { id, ...data } as UserProfile;
@@ -85,7 +86,8 @@ export default function Home() {
   const [initialSupervisionSubmissionId, setInitialSupervisionSubmissionId] = useState<string | null>(null);
   const [completingSupervisionId, setCompletingSupervisionId] = useState<string | null>(null);
   const [cancelingSupervisionId, setCancelingSupervisionId] = useState<string | null>(null);
-  const [activeDashboardTab, setActiveDashboardTab] = useState<"data" | "progress" | "analytics" | "supervision">("data");
+  const [activeDashboardTab, setActiveDashboardTab] = useState<DashboardTab>("data");
+  const dashboardTabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
   const [selectedHotspot, setSelectedHotspot] = useState<Hotspot | null>(null);
   const [selectedSignatureSession, setSelectedSignatureSession] = useState<SupervisionSession | null>(null);
   const [showQcModal, setShowQcModal] = useState(false);
@@ -173,6 +175,7 @@ export default function Home() {
   );
   const totalHotspots = dashboardSummary?.analytics.hotspots.total;
   const hotspotsVisitedTwice = dashboardSummary?.analytics.hotspots.visitFrequency.twice;
+  const hotspotsNotVisitedTwice = dashboardSummary?.analytics.hotspots.visitFrequency.once;
   const pendingQc = dashboardSummary?.pendingQc;
   const hivPositive = dashboardSummary?.hivPositive;
   const hivTests = dashboardSummary?.hivTests;
@@ -191,6 +194,45 @@ export default function Home() {
   const hivValue = hivPositive === undefined || hivDataEmpty ? "—" : String(hivPositive);
   const hivSuffix = hivTests === undefined || hivDataEmpty ? "" : `/ ${hivTests} Tes`;
   const canSupervise = isCoordinator || roleKey === "admin";
+  const dashboardTabOrder: DashboardTab[] = ["data"];
+  if (!isEnumerator) dashboardTabOrder.push("progress");
+  dashboardTabOrder.push("analytics");
+  if (canSupervise) dashboardTabOrder.push("supervision");
+  const dashboardTabLabels: Record<DashboardTab, string> = {
+    data: isEnumerator ? "Data saya" : "Data & pemeriksaan",
+    progress: "Progres Enumerator",
+    analytics: "Analitik",
+    supervision: "Supervisi",
+  };
+  const activateDashboardTab = (tab: DashboardTab) => {
+    setActiveDashboardTab(tab);
+    if (tab === "progress") void refreshDashboardSummary(authUser, userProfile);
+  };
+  const handleDashboardTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentTab: DashboardTab) => {
+    const currentIndex = dashboardTabOrder.indexOf(currentTab);
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowRight":
+        nextIndex = (currentIndex + 1) % dashboardTabOrder.length;
+        break;
+      case "ArrowLeft":
+        nextIndex = (currentIndex - 1 + dashboardTabOrder.length) % dashboardTabOrder.length;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = dashboardTabOrder.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextTab = dashboardTabOrder[nextIndex];
+    if (!nextTab) return;
+    activateDashboardTab(nextTab);
+    dashboardTabRefs.current[nextTab]?.focus();
+  };
   const canSuperviseSelectedHotspot = Boolean(
     canSupervise
     && selectedHotspot
@@ -770,7 +812,21 @@ export default function Home() {
             </table>
           </div>
         </section>}
-        <nav className="dashboard-tabs" role="tablist" aria-label="Tampilan dashboard"><button type="button" role="tab" id="dashboard-data-tab" aria-selected={activeDashboardTab === "data"} aria-controls="dashboard-data-panel" className={activeDashboardTab === "data" ? "dashboard-tab is-active" : "dashboard-tab"} onClick={() => setActiveDashboardTab("data")}>{isEnumerator ? "Data saya" : "Data & pemeriksaan"}</button>{!isEnumerator && <button type="button" role="tab" id="dashboard-progress-tab" aria-selected={activeDashboardTab === "progress"} aria-controls="dashboard-active-panel" className={activeDashboardTab === "progress" ? "dashboard-tab is-active" : "dashboard-tab"} onClick={() => { setActiveDashboardTab("progress"); void refreshDashboardSummary(authUser, userProfile); }}>Progres Enumerator</button>}<button type="button" role="tab" id="dashboard-analytics-tab" aria-selected={activeDashboardTab === "analytics"} aria-controls="dashboard-active-panel" className={activeDashboardTab === "analytics" ? "dashboard-tab is-active" : "dashboard-tab"} onClick={() => setActiveDashboardTab("analytics")}>Analitik</button>{canSupervise && <button type="button" role="tab" id="dashboard-supervision-tab" aria-selected={activeDashboardTab === "supervision"} aria-controls="dashboard-active-panel" className={activeDashboardTab === "supervision" ? "dashboard-tab is-active" : "dashboard-tab"} onClick={() => setActiveDashboardTab("supervision")}>Supervisi</button>}</nav>
+        <nav className="dashboard-tabs" role="tablist" aria-label="Tampilan dashboard" aria-orientation="horizontal">
+          {dashboardTabOrder.map((tab) => <button
+            key={tab}
+            ref={(element) => { dashboardTabRefs.current[tab] = element; }}
+            type="button"
+            role="tab"
+            id={`dashboard-${tab}-tab`}
+            aria-selected={activeDashboardTab === tab}
+            aria-controls={tab === "data" ? "dashboard-data-panel" : "dashboard-active-panel"}
+            tabIndex={activeDashboardTab === tab ? 0 : -1}
+            className={activeDashboardTab === tab ? "dashboard-tab is-active" : "dashboard-tab"}
+            onClick={() => activateDashboardTab(tab)}
+            onKeyDown={(event) => handleDashboardTabKeyDown(event, tab)}
+          >{dashboardTabLabels[tab]}</button>)}
+        </nav>
         <div id="dashboard-data-panel" role="tabpanel" tabIndex={0} aria-labelledby="dashboard-data-tab" hidden={activeDashboardTab !== "data"}>
           <SubmissionTable
             rows={displayedHotspotRows}
@@ -796,6 +852,7 @@ export default function Home() {
                   <section className="kpi-grid" aria-label="Ringkasan data">
                     <Kpi tone="blue" label={isEnumerator ? "TOTAL HOTSPOT SAYA" : "TOTAL HOTSPOT"} value={totalHotspots === undefined ? "—" : String(totalHotspots)} note={dashboardSummary?.analytics.hotspots.missingCodeVisits ? `${dashboardSummary.analytics.hotspots.missingCodeVisits.toLocaleString("id-ID")} catatan tanpa kode belum dihitung unik` : "Dihitung dari kode hotspot unik"} icon="database" />
                     <Kpi tone="teal" label={isEnumerator ? "HOTSPOT SAYA SUDAH DIKUNJUNGI 2X" : "HOTSPOT SUDAH DIKUNJUNGI 2X"} value={hotspotsVisitedTwice === undefined ? "—" : String(hotspotsVisitedTwice)} note="Maksimal 2 kunjungan per hotspot" icon="activity" />
+                    <Kpi tone="coral" label={isEnumerator ? "HOTSPOT SAYA BELUM ADA KUNJUNGAN KE-2" : "BELUM ADA KUNJUNGAN KE-2"} value={hotspotsNotVisitedTwice === undefined ? "—" : String(hotspotsNotVisitedTwice)} note="Hotspot unik dengan tepat 1 kunjungan" icon="mapPin" />
                     <Kpi tone="amber" label={isEnumerator ? "MENUNGGU PEMERIKSAAN" : "PERLU PEMERIKSAAN"} value={pendingQc === undefined ? "—" : String(pendingQc)} icon="clock" />
                     <Kpi tone="coral" label="HIV+ / JUMLAH TES" value={hivValue} suffix={hivSuffix} icon="heartPulse" />
                   </section>

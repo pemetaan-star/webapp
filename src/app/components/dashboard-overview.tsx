@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import type { LayerGroup, Map as LeafletMap } from "leaflet";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Map as LeafletMap, MarkerClusterGroup } from "leaflet";
 import { PanelHeading } from "@/app/components/dashboard";
 
 type OverviewRow = {
@@ -16,10 +16,26 @@ type OverviewRow = {
   createdAt?: string;
 };
 
-function markerShape(isNewHotspot: boolean) {
-  return isNewHotspot
-    ? `<path d="m15 9.1 1.65 3.35 3.7.54-2.67 2.6.63 3.68L15 17.53l-3.31 1.74.63-3.68-2.67-2.6 3.7-.54L15 9.1Z" fill="#fff"/>`
-    : `<circle cx="15" cy="14.5" r="4.5" fill="#fff" fill-opacity=".95"/>`;
+const hotspotStatusDetails: Record<OverviewRow["status"], { color: string; shadowColor: string; className: string }> = {
+  Aktif: { color: "#0f9f94", shadowColor: "#08645e", className: "map-marker-status-active" },
+  Baru: { color: "#ec765d", shadowColor: "#a83d32", className: "map-marker-status-new" },
+  "Tidak aktif": { color: "#64748b", shadowColor: "#334155", className: "map-marker-status-inactive" },
+  "Perlu verifikasi": { color: "#d28a16", shadowColor: "#9a5c00", className: "map-marker-status-verification" },
+};
+
+const hotspotStatusOrder: OverviewRow["status"][] = ["Baru", "Aktif", "Tidak aktif", "Perlu verifikasi"];
+
+function markerShape(status: OverviewRow["status"]) {
+  if (status === "Baru") {
+    return `<path d="m15 9.1 1.65 3.35 3.7.54-2.67 2.6.63 3.68L15 17.53l-3.31 1.74.63-3.68-2.67-2.6 3.7-.54L15 9.1Z" fill="#fff"/>`;
+  }
+  if (status === "Perlu verifikasi") {
+    return `<path d="m15 8 7 13H8L15 8Z" fill="#fff"/>`;
+  }
+  if (status === "Tidak aktif") {
+    return `<rect x="10" y="12.5" width="10" height="4" rx="2" fill="#fff"/>`;
+  }
+  return `<circle cx="15" cy="14.5" r="4.5" fill="#fff" fill-opacity=".95"/>`;
 }
 
 function parseCoordinates(value?: string) {
@@ -63,23 +79,31 @@ function getLatestHotspots(rows: OverviewRow[]) {
   return Array.from(latestByHotspot.values());
 }
 
-function MapMarkerSymbol({ isNewHotspot }: { isNewHotspot: boolean }) {
-  return <svg className={isNewHotspot ? "map-marker-symbol map-marker-new" : "map-marker-symbol map-marker-existing"} viewBox="0 0 30 38" aria-hidden="true">
+function MapMarkerSymbol({ status }: { status: OverviewRow["status"] }) {
+  const marker = hotspotStatusDetails[status];
+  return <svg className={`map-marker-symbol ${marker.className}`} viewBox="0 0 30 38" aria-hidden="true">
     <path className="map-marker-pin" d="M15 1.5C7.82 1.5 2 7.32 2 14.5c0 9.1 13 22 13 22s13-12.9 13-22c0-7.18-5.82-13-13-13Z" />
-    {isNewHotspot ? <path className="map-marker-center" d="m15 7.5 2.2 4.45 4.9.71-3.55 3.46.84 4.88L15 18.7l-4.39 2.3.84-4.88-3.55-3.46 4.9-.71L15 7.5Z" /> : <circle className="map-marker-center" cx="15" cy="14.5" r="4.5" />}
+    {status === "Baru"
+      ? <path className="map-marker-center" d="m15 7.5 2.2 4.45 4.9.71-3.55 3.46.84 4.88L15 18.7l-4.39 2.3.84-4.88-3.55-3.46 4.9-.71L15 7.5Z" />
+      : status === "Perlu verifikasi"
+        ? <path className="map-marker-center" d="m15 8 7 13H8L15 8Z" />
+        : status === "Tidak aktif"
+          ? <rect className="map-marker-center" x="10" y="12.5" width="10" height="4" rx="2" />
+          : <circle className="map-marker-center" cx="15" cy="14.5" r="4.5" />}
   </svg>;
 }
 
 export function DashboardOverview({ rows }: { rows: OverviewRow[] }) {
   const latestHotspots = useMemo(() => getLatestHotspots(rows), [rows]);
   const coordinateCount = latestHotspots.filter((row) => parseCoordinates(row.coordinates) !== null).length;
+  const legendStatuses = hotspotStatusOrder.filter((status) => latestHotspots.some((row) => row.status === status));
 
   return <section className="real-overview" aria-label="Peta sebaran hotspot"><article className="panel map-panel">
     <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${latestHotspots.length} hotspot unik; ${coordinateCount} memiliki koordinat kunjungan terbaru. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" />
     <div className="hotspot-map-legend" aria-label="Legenda peta">
-      <span><MapMarkerSymbol isNewHotspot />Hotspot baru (bintang)</span>
-      <span><MapMarkerSymbol isNewHotspot={false} />Hotspot lama (titik)</span>
+      {legendStatuses.map((status) => <span key={status}><MapMarkerSymbol status={status} />{status}</span>)}
     </div>
+    <p className="hotspot-map-help">Pilih klaster untuk memperbesar peta; pilih penanda untuk melihat detail hotspot.</p>
     <RealLeafletMap rows={latestHotspots} />
   </article></section>;
 }
@@ -87,7 +111,9 @@ export function DashboardOverview({ rows }: { rows: OverviewRow[] }) {
 function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
   const mapRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<LeafletMap | null>(null);
-  const layerRef = useRef<LayerGroup | null>(null);
+  const layerRef = useRef<MarkerClusterGroup | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState(false);
   const points = useMemo(() => rows.map((row) => {
     const coordinates = parseCoordinates(row.coordinates);
     return coordinates ? { row, lat: coordinates.lat, lng: coordinates.lng } : null;
@@ -96,18 +122,42 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
   useEffect(() => {
     let active = true;
     const container = mapRef.current;
-    import("leaflet").then((leaflet) => {
+    Promise.all([import("leaflet"), import("leaflet.markercluster")]).then(([leaflet, markerCluster]) => {
       if (!active || !container || !container.isConnected || instanceRef.current) return;
       try {
-        const currentMap = leaflet.map(container, { zoomControl: true }).setView([-7.9666, 112.6326], 12);
+        const currentMap = leaflet.map(container, { zoomControl: true, maxZoom: 19 }).setView([-7.9666, 112.6326], 12);
         instanceRef.current = currentMap;
-        layerRef.current = leaflet.layerGroup().addTo(currentMap);
-        leaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(currentMap);
-      } catch {
+        // The plugin's v2 types omit Leaflet 1.9's inherited layer methods.
+        const clusterLayer = new markerCluster.MarkerClusterGroup({
+          chunkedLoading: true,
+          maxClusterRadius: 42,
+          showCoverageOnHover: false,
+          iconCreateFunction: (cluster) => {
+            const count = cluster.getChildCount();
+            cluster.options.title = `${count} hotspot; klik untuk memperbesar`;
+            return leaflet.divIcon({
+              className: "marker-cluster marker-cluster-small hotspot-marker-cluster",
+              html: `<div><span aria-hidden="true">${count}</span></div>`,
+              iconSize: leaflet.point(40, 40),
+            });
+          },
+        }) as unknown as MarkerClusterGroup;
+        layerRef.current = clusterLayer;
+        clusterLayer.addTo(currentMap);
+        leaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(currentMap);
+        setMapReady(true);
+      } catch (error) {
+        console.error("Failed to initialize hotspot map", error);
+        const currentMap = instanceRef.current;
         instanceRef.current = null;
         layerRef.current = null;
-        if (container.isConnected) container.replaceChildren();
+        if (currentMap) currentMap.remove();
+        setMapError(true);
       }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.error("Failed to load hotspot map modules", error);
+      setMapError(true);
     });
     return () => {
       active = false;
@@ -126,6 +176,7 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
 
   useEffect(() => {
     let active = true;
+    if (!mapReady) return () => { active = false; };
     import("leaflet").then((leaflet) => {
       const currentMap = instanceRef.current;
       const layer = layerRef.current;
@@ -136,36 +187,36 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
           const popup = document.createElement("div");
           const name = document.createElement("strong");
           name.textContent = row.name;
-          popup.append(name, document.createElement("br"), document.createTextNode(row.area), document.createElement("br"), document.createTextNode(`Kategori: ${row.status === "Baru" ? "Hotspot baru" : "Hotspot lama"}`), document.createElement("br"), document.createTextNode(`Status pemeriksaan: ${row.qc}`));
-          const isNewHotspot = row.status === "Baru";
-          const color = isNewHotspot ? "#ec765d" : "#0f9f94";
-          const shadowColor = isNewHotspot ? "#a83d32" : "#08645e";
+          popup.append(name, document.createElement("br"), document.createTextNode(row.area), document.createElement("br"), document.createTextNode(`Status hotspot: ${row.status}`), document.createElement("br"), document.createTextNode(`Status pemeriksaan: ${row.qc}`));
+          const marker = hotspotStatusDetails[row.status];
           const gradientId = `hotspot-pin-gradient-${index}`;
           const icon = leaflet.divIcon({
             className: "hotspot-marker-icon",
-            html: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="29" viewBox="0 0 30 38" aria-hidden="true"><defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset=".58" stop-color="${color}"/><stop offset="1" stop-color="${shadowColor}"/></linearGradient></defs><path d="M15 1.5C7.82 1.5 2 7.32 2 14.5c0 9.1 13 22 13 22s13-12.9 13-22c0-7.18-5.82-13-13-13Z" fill="url(#${gradientId})" stroke="#fff" stroke-width="2"/><path d="M8 8.5c1.8-2.6 4.3-3.8 7-3.8" fill="none" stroke="#fff" stroke-linecap="round" stroke-opacity=".65" stroke-width="2"/>${markerShape(isNewHotspot)}</svg>`,
+            html: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="29" viewBox="0 0 30 38" aria-hidden="true"><defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${marker.color}"/><stop offset=".58" stop-color="${marker.color}"/><stop offset="1" stop-color="${marker.shadowColor}"/></linearGradient></defs><path d="M15 1.5C7.82 1.5 2 7.32 2 14.5c0 9.1 13 22 13 22s13-12.9 13-22c0-7.18-5.82-13-13-13Z" fill="url(#${gradientId})" stroke="#fff" stroke-width="2"/><path d="M8 8.5c1.8-2.6 4.3-3.8 7-3.8" fill="none" stroke="#fff" stroke-linecap="round" stroke-opacity=".65" stroke-width="2"/>${markerShape(row.status)}</svg>`,
             iconSize: [22, 29],
             iconAnchor: [11, 28],
             popupAnchor: [0, -26],
           });
-          leaflet.marker([lat, lng], { icon, title: isNewHotspot ? "Hotspot baru" : "Hotspot lama" }).bindPopup(popup).addTo(layer);
+          leaflet.marker([lat, lng], { icon, title: `${row.name} · ${row.status}` }).bindPopup(popup).addTo(layer);
         });
         if (points.length === 1) currentMap.setView([points[0].lat, points[0].lng], 14);
         if (points.length > 1) currentMap.fitBounds(points.map((point) => [point.lat, point.lng] as [number, number]), { padding: [24, 24], maxZoom: 15 });
-      } catch {
+      } catch (error) {
+        console.error("Failed to render hotspot map markers", error);
         if (currentMap.getContainer().isConnected) layer.clearLayers();
+        if (active) setMapError(true);
       }
     });
     return () => { active = false; };
-  }, [points]);
+  }, [mapReady, points]);
 
   return <>
-    <div className="leaflet-map-wrap"><div ref={mapRef} className="leaflet-map" />{points.length === 0 && <div className="real-empty">Belum ada koordinat GPS pada data.</div>}</div>
+    <div className="leaflet-map-wrap"><div ref={mapRef} className="leaflet-map" />{points.length === 0 && <div className="real-empty">Belum ada koordinat GPS pada data.</div>}{mapError && <div className="map-load-error" role="status">Peta gagal dimuat. Coba muat ulang halaman.</div>}</div>
     <details className="map-text-alternative">
       <summary>Daftar teks lokasi pada peta ({points.length})</summary>
       {points.length > 0 ? <ul>{points.map(({ row }) => <li key={row.id}>
         <strong>{row.name}</strong>
-        <span>{row.area} · {row.status === "Baru" ? "Hotspot baru" : "Hotspot lama"} · {row.qc} · Koordinat {row.coordinates}</span>
+        <span>{row.area} · {row.status} · {row.qc} · Koordinat {row.coordinates}</span>
       </li>)}</ul> : <p>Belum ada lokasi berkoordinat untuk ditampilkan.</p>}
     </details>
   </>;

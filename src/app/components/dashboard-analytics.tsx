@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PanelHeading } from "@/app/components/dashboard";
-import { DashboardIcon, type DashboardIconName } from "@/app/components/dashboard-icon";
+import type { DashboardIconName } from "@/app/components/dashboard-icon";
 import type { AnalyticsDistributionItem, AnalyticsVisitGroup, DashboardAnalyticsSummary, DashboardSummary } from "@/lib/dashboard-summary";
 
 const categoryLabels: Record<string, string> = {
@@ -41,6 +41,16 @@ function normalizeDistribution(items: AnalyticsDistributionItem[]) {
 }
 
 const chartColors = ["#0b8f83", "#3e83df", "#e5ad44", "#e16c5b", "#8064c8", "#75869a"];
+const semanticChartColors: Record<string, string> = {
+  Aktif: "#0b8f83",
+  Baru: "#e16c5b",
+  "Tidak aktif": "#75869a",
+  "Perlu verifikasi": "#e5ad44",
+  Valid: "#0b8f83",
+  "Menunggu pemeriksaan": "#3e83df",
+  "Perlu perbaikan": "#e16c5b",
+  "Perlu klarifikasi": "#8064c8",
+};
 const visitLabels: Record<AnalyticsVisitGroup, string> = {
   visit1: "Kunjungan 1",
   visit2: "Kunjungan 2",
@@ -49,6 +59,12 @@ const visitLabels: Record<AnalyticsVisitGroup, string> = {
 const visitGroups: AnalyticsVisitGroup[] = ["visit1", "visit2", "later"];
 const numberFormatter = new Intl.NumberFormat("id-ID");
 
+type DistributionChart = "horizontal" | "donut" | "vertical";
+
+function chartColor(label: string, index: number) {
+  return semanticChartColors[label] || chartColors[index % chartColors.length];
+}
+
 function populationMetricClass(groupIndex: number, value: number) {
   const classes: string[] = [];
   if (groupIndex > 0) classes.push("analytics-visit-group-start");
@@ -56,26 +72,61 @@ function populationMetricClass(groupIndex: number, value: number) {
   return classes.join(" ") || undefined;
 }
 
-function DistributionPanel({ title, subtitle, icon, items, hotspotCount }: {
+function DistributionPanel({ title, subtitle, icon, items, hotspotCount, chart = "horizontal" }: {
   title: string;
   subtitle: string;
   icon: DashboardIconName;
   items: Array<[string, number]>;
   hotspotCount: number;
+  chart?: DistributionChart;
 }) {
   const chartItems = items.slice(0, 5);
   const remaining = items.slice(5).reduce((sum, [, count]) => sum + count, 0);
   if (remaining) chartItems.push(["Lainnya", remaining]);
   const maximumCount = Math.max(0, ...chartItems.map(([, count]) => count));
+  const distributionTotal = chartItems.reduce((sum, [, count]) => sum + count, 0);
+  const circumference = 2 * Math.PI * 43;
+  const donutSegments = chartItems.map(([label, count], index) => {
+    const previousCount = chartItems.slice(0, index).reduce((total, [, previous]) => total + previous, 0);
+    return {
+      label,
+      count,
+      color: chartColor(label, index),
+      dash: distributionTotal ? circumference * count / distributionTotal : 0,
+      offset: distributionTotal ? -circumference * previousCount / distributionTotal : 0,
+    };
+  });
   const hasData = chartItems.some(([, count]) => count > 0);
 
   return <article className="panel analytics-panel min-w-0">
     <PanelHeading icon={icon} title={title} subtitle={subtitle} />
-    {hasData ? <ul className="grid gap-3.5 py-0.5">
+    {hasData && chart === "donut" ? <div className="analytics-donut-layout">
+      <svg className="analytics-donut" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="43" fill="none" stroke="#edf2f7" strokeWidth="15" />
+        {donutSegments.map((segment) => <circle key={segment.label} cx="60" cy="60" r="43" fill="none" stroke={segment.color} strokeWidth="15" strokeDasharray={`${segment.dash} ${circumference - segment.dash}`} strokeDashoffset={segment.offset} transform="rotate(-90 60 60)" />)}
+        <text x="60" y="57" textAnchor="middle" className="analytics-donut-total">{numberFormatter.format(distributionTotal)}</text>
+        <text x="60" y="72" textAnchor="middle" className="analytics-donut-caption">hotspot</text>
+      </svg>
+      <ul className="analytics-donut-legend">
+        {chartItems.map(([label, count], index) => <li key={`${label}-${index}`}>
+          <span className="analytics-chart-label"><i style={{ backgroundColor: chartColor(label, index) }} aria-hidden="true" />{label}</span>
+          <span><strong>{numberFormatter.format(count)}</strong><small>{distributionTotal ? Math.round((count / distributionTotal) * 100) : 0}%</small></span>
+        </li>)}
+      </ul>
+    </div> : hasData && chart === "vertical" ? <ul className="analytics-column-chart">
+      {chartItems.map(([label, count], index) => {
+        const height = maximumCount ? Math.max((count / maximumCount) * 100, count > 0 ? 4 : 0) : 0;
+        return <li key={`${label}-${index}`}>
+          <strong>{numberFormatter.format(count)}</strong>
+          <div className="analytics-column-track" aria-hidden="true"><span style={{ height: `${height}%`, backgroundColor: chartColor(label, index) }} /></div>
+          <span>{label}</span>
+        </li>;
+      })}
+    </ul> : hasData ? <ul className="analytics-horizontal-chart">
       {chartItems.map(([label, count], index) => {
         const share = hotspotCount ? Math.round((count / hotspotCount) * 100) : 0;
         const barWidth = maximumCount ? Math.max((count / maximumCount) * 100, count > 0 ? 2 : 0) : 0;
-        const color = chartColors[index % chartColors.length];
+        const color = chartColor(label, index);
         return <li key={`${label}-${index}`} className="grid min-w-0 gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2 truncate text-xs font-semibold text-slate-700">
@@ -87,8 +138,8 @@ function DistributionPanel({ title, subtitle, icon, items, hotspotCount }: {
               <small className="text-[11px] text-slate-500">{share}%</small>
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-            <span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${barWidth}%`, backgroundColor: color }} />
+          <div className="analytics-horizontal-track" aria-hidden="true">
+            <span style={{ width: `${barWidth}%`, backgroundColor: color }} />
           </div>
         </li>;
       })}
@@ -171,11 +222,12 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
   const locations = hotspotSummary ? normalizeDistribution(hotspotSummary.locationTypes) : [];
   const populations = hotspotSummary ? normalizeDistribution(hotspotSummary.populationKeys) : [];
   const qcItems = hotspotSummary ? normalizeDistribution(hotspotSummary.qcStatuses) : [];
-  const visitFrequencyItems: Array<[string, number]> = hotspotSummary ? [
+  const allVisitFrequencyItems: Array<[string, number]> = hotspotSummary ? [
     ["1 kali", hotspotSummary.visitFrequency.once],
     ["Tepat 2 kali", hotspotSummary.visitFrequency.twice],
     ["3 kali atau lebih", hotspotSummary.visitFrequency.threeOrMore],
   ] : [];
+  const visitFrequencyItems = allVisitFrequencyItems.filter(([, count]) => count > 0);
   const activeVisit = selectedVisit === "later" && analytics?.visits.later.total === 0 ? "visit1" : selectedVisit;
   const selectedVisitSummary = analytics?.visits[activeVisit];
 
@@ -184,28 +236,18 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
       <div>
         <p className="eyebrow">Analitik data lapangan</p>
         <h2 className="mb-1.5 text-lg font-bold text-slate-900">Ringkasan dan sebaran hotspot</h2>
-        <p className="max-w-3xl text-xs leading-relaxed text-slate-600">Grafik umum menghitung hotspot unik berdasarkan kode dan memakai data kunjungan terbaru. Analitik per kunjungan tetap membandingkan setiap catatan; peta hanya menampilkan catatan yang dimuat.</p>
+        <p className="max-w-3xl text-xs leading-relaxed text-slate-600">Grafik umum menghitung hotspot unik berdasarkan kode dan memakai data kunjungan terbaru. Donut membandingkan komposisi status, kolom menunjukkan frekuensi kunjungan, dan batang horizontal merangking kategori. Analitik per kunjungan tetap membandingkan catatan; peta menampilkan titik yang sudah dimuat.</p>
       </div>
     </div>
-    {hotspotSummary && <section className="grid gap-3 md:grid-cols-2" aria-label="Ringkasan hotspot unik">
-      <article className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 px-4 py-4 shadow-sm">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700"><DashboardIcon name="mapPin" className="h-5 w-5" /></span>
-        <div className="grid gap-0.5"><small className="text-[.59rem] font-bold tracking-[.12em] text-slate-500">HOTSPOT UNIK</small><strong className="text-2xl leading-none font-bold text-slate-900">{numberFormatter.format(hotspotCount)}</strong><span className="text-xs text-slate-500">Dihitung satu kali per kode hotspot</span></div>
-      </article>
-      <article className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/60 px-4 py-4 shadow-sm">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700"><DashboardIcon name="activity" className="h-5 w-5" /></span>
-        <div className="grid gap-0.5"><small className="text-[.59rem] font-bold tracking-[.12em] text-slate-500">KUNJUNGAN ULANG</small><strong className="text-2xl leading-none font-bold text-slate-900">{numberFormatter.format(hotspotSummary.visitFrequency.repeated)}</strong><span className="text-xs text-slate-500">Hotspot dengan 2 kunjungan atau lebih</span></div>
-      </article>
-    </section>}
     {hotspotSummary && hotspotSummary.missingCodeVisits > 0 && <p className="dashboard-summary-error" role="status">
       {numberFormatter.format(hotspotSummary.missingCodeVisits)} catatan kunjungan tanpa kode hotspot belum dapat dihitung sebagai hotspot unik. Lengkapi atau tautkan kodenya untuk hasil yang akurat.
     </p>}
     {hotspotSummary && hotspotSummary.visitFrequency.threeOrMore > 0 && <p className="dashboard-summary-error" role="status">
       {numberFormatter.format(hotspotSummary.visitFrequency.threeOrMore)} hotspot memiliki catatan 3+ kunjungan. Periksa data lama; pengiriman baru sekarang dibatasi maksimal dua kunjungan per hotspot.
     </p>}
-    {summary ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <DistributionPanel icon="status" title="Status hotspot unik" subtitle="Status pada kunjungan terbaru" items={statusItems} hotspotCount={hotspotCount} />
-      <DistributionPanel icon="shieldCheck" title="Kualitas data hotspot unik" subtitle="Status QC pada kunjungan terbaru" items={qcItems} hotspotCount={hotspotCount} />
+    {summary ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <DistributionPanel icon="status" title="Status hotspot unik" subtitle="Status pada kunjungan terbaru" items={statusItems} hotspotCount={hotspotCount} chart="donut" />
+      <DistributionPanel icon="shieldCheck" title="Kualitas data hotspot unik" subtitle="Status QC pada kunjungan terbaru" items={qcItems} hotspotCount={hotspotCount} chart="donut" />
       <DistributionPanel icon="mapPin" title="Sebaran kecamatan hotspot unik" subtitle="Kecamatan pada kunjungan terbaru" items={areas} hotspotCount={hotspotCount} />
       <DistributionPanel icon="people" title="Populasi kunci hotspot unik" subtitle="Kategori dapat tumpang tindih; persentase berdasarkan total hotspot" items={populations} hotspotCount={hotspotCount} />
       <DistributionPanel icon="building" title="Tipe lokasi hotspot unik" subtitle="Tipe lokasi pada kunjungan terbaru" items={locations} hotspotCount={hotspotCount} />
@@ -215,6 +257,7 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
         subtitle="Jumlah hotspot menurut frekuensi kunjungan"
         items={visitFrequencyItems}
         hotspotCount={hotspotCount}
+        chart="vertical"
       />
     </div> : <p className="analytics-empty" role="status">{loading ? "Memuat grafik seluruh data…" : "Grafik seluruh data tidak tersedia."}</p>}
     {analytics ? <section className="analytics-details" aria-label="Analitik lengkap seluruh kunjungan">

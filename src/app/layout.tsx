@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import { AppOpeningSplash } from "@/app/components/app-opening-splash";
 import { InstallAppNotice } from "@/app/components/install-app-notice";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "./globals.css";
 
 const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
