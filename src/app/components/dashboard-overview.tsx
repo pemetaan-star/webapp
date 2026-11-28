@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Map as LeafletMap, MarkerClusterGroup } from "leaflet";
 import { PanelHeading } from "@/app/components/dashboard";
-import type { CsvRows } from "@/app/components/card-csv-download";
 
 type OverviewRow = {
   id: string;
@@ -225,19 +224,6 @@ export function DashboardOverview({
   const duplicateCandidates = useMemo(() => findDuplicateCandidates(latestHotspots), [latestHotspots]);
   const coordinateCount = latestHotspots.filter((row) => parseCoordinates(row.coordinates) !== null).length;
   const legendStatuses = hotspotStatusOrder.filter((status) => latestHotspots.some((row) => row.status === status));
-  const mapDownloadRows = useMemo<CsvRows>(() => [
-    ["Kode hotspot", "Nama hotspot", "Kunjungan", "Tanggal", "Wilayah", "Status hotspot", "Status pemeriksaan", "Koordinat"],
-    ...latestHotspots.map((row) => [
-      row.hotspotCode || "",
-      row.name,
-      row.visitNumber || 1,
-      row.date,
-      row.area,
-      row.status,
-      row.qc,
-      row.coordinates || "",
-    ]),
-  ], [latestHotspots]);
 
   return <section className="real-overview" aria-label="Peta sebaran hotspot"><article className="panel map-panel">
     {canReviewDuplicates && <DuplicateValidationQueue
@@ -245,7 +231,7 @@ export function DashboardOverview({
       loading={loading}
       onInspect={onInspect}
     />}
-    <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${latestHotspots.length} hotspot unik; ${coordinateCount} memiliki koordinat kunjungan terbaru. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" download={{ title: "Peta Persebaran Hotspot", rows: mapDownloadRows }} />
+    <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${latestHotspots.length} hotspot unik; ${coordinateCount} memiliki koordinat kunjungan terbaru. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" download />
     <div className="hotspot-map-legend" aria-label="Legenda peta">
       {legendStatuses.map((status) => <span key={status}><MapMarkerSymbol status={status} />{status}</span>)}
     </div>

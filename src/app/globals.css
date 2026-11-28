@@ -788,3 +788,7 @@ button, input, select { font: inherit; } button { cursor: pointer; }
 .card-download-button svg { width: 16px; height: 16px; }
 .card-download-button:hover { border-color: #9bd5ce; color: var(--teal); background: #effaf8; }
 .card-download-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.card-download-control { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.card-download-button:disabled { cursor: wait; opacity: .65; }
+.card-download-status { color: var(--muted); font-size: .65rem; white-space: nowrap; }
+.card-download-error { max-width: 220px; color: #b42318; font-size: .65rem; line-height: 1.35; }

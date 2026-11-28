@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { PanelHeading } from "@/app/components/dashboard";
 import type { DashboardIconName } from "@/app/components/dashboard-icon";
-import { CardCsvDownload, type CsvRows } from "@/app/components/card-csv-download";
-import type { AnalyticsDistributionItem, AnalyticsVisitGroup, AnalyticsVisitSummary, DashboardAnalyticsSummary, DashboardSummary } from "@/lib/dashboard-summary";
+import { CardImageDownload } from "@/app/components/card-image-download";
+import type { AnalyticsDistributionItem, AnalyticsVisitGroup, DashboardAnalyticsSummary, DashboardSummary } from "@/lib/dashboard-summary";
 
 const categoryLabels: Record<string, string> = {
   aktif: "Aktif",
@@ -73,25 +73,6 @@ function populationMetricClass(groupIndex: number, value: number) {
   return classes.join(" ") || undefined;
 }
 
-function getVisitSummaryCsvRows(summary: AnalyticsVisitSummary): CsvRows {
-  const distributions: Array<[string, AnalyticsDistributionItem[]]> = [
-    ["Status hotspot", summary.hotspotStatuses],
-    ["Tipe lokasi", summary.locationTypes],
-    ["Sub-tipe lokasi", summary.locationSubtypes],
-    ["Kecamatan", summary.kecamatans],
-    ["Kelurahan", summary.kelurahans],
-  ];
-
-  return [
-    ["Jenis analitik", "Kategori", "Jumlah"],
-    ...distributions.flatMap(([type, items]) => items.map(({ label, count }) => [
-      type,
-      categoryLabels[label.toLowerCase()] || formatCategory(label),
-      count,
-    ])),
-  ];
-}
-
 function DistributionPanel({ title, subtitle, icon, items, hotspotCount, chart = "horizontal" }: {
   title: string;
   subtitle: string;
@@ -117,17 +98,9 @@ function DistributionPanel({ title, subtitle, icon, items, hotspotCount, chart =
     };
   });
   const hasData = chartItems.some(([, count]) => count > 0);
-  const downloadRows: CsvRows = [
-    ["Kategori", "Jumlah", "Persentase dari hotspot"],
-    ...items.map(([label, count]) => [
-      label,
-      count,
-      `${hotspotCount ? Math.round((count / hotspotCount) * 100) : 0}%`,
-    ]),
-  ];
 
   return <article className="panel analytics-panel min-w-0">
-    <PanelHeading icon={icon} title={title} subtitle={subtitle} download={{ title, rows: downloadRows }} />
+    <PanelHeading icon={icon} title={title} subtitle={subtitle} download />
     {hasData && chart === "donut" ? <div className="analytics-donut-layout">
       <svg className="analytics-donut" viewBox="0 0 120 120" aria-hidden="true">
         <circle cx="60" cy="60" r="43" fill="none" stroke="#edf2f7" strokeWidth="15" />
@@ -179,16 +152,9 @@ function DistributionTable({ title, icon, items }: { title: string; icon: Dashbo
   const [showAll, setShowAll] = useState(false);
   const headingId = `analytics-table-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   const visibleItems = title.startsWith("Kelurahan") && !showAll ? items.slice(0, 10) : items;
-  const downloadRows: CsvRows = [
-    ["Kategori", "Jumlah"],
-    ...items.map((item) => [
-      categoryLabels[item.label.toLowerCase()] || formatCategory(item.label),
-      item.count,
-    ]),
-  ];
 
   return <article className="panel analytics-panel analytics-breakdown-panel">
-    <PanelHeading icon={icon} title={title} subtitle={`${numberFormatter.format(items.reduce((total, item) => total + item.count, 0))} catatan`} level={4} headingId={headingId} download={{ title, rows: downloadRows }} />
+    <PanelHeading icon={icon} title={title} subtitle={`${numberFormatter.format(items.reduce((total, item) => total + item.count, 0))} catatan`} level={4} headingId={headingId} download />
     {items.length > 0 ? <div className="analytics-table-scroll">
       <table className="analytics-breakdown-table" aria-labelledby={headingId}>
         <caption className="visually-hidden">{title}</caption>
@@ -205,23 +171,9 @@ function DistributionTable({ title, icon, items }: { title: string; icon: Dashbo
 
 function PopulationKeyTable({ analytics }: { analytics: DashboardAnalyticsSummary }) {
   const groups = analytics.visits.later.total > 0 ? visitGroups : visitGroups.slice(0, 2);
-  const downloadRows: CsvRows = [
-    ["Populasi kunci", ...groups.flatMap((group) => [
-      `${visitLabels[group]} - Jumlah catatan`,
-      `${visitLabels[group]} - Estimasi populasi`,
-      `${visitLabels[group]} - Diedukasi`,
-    ])],
-    ...analytics.populationKeys.map(({ key, visits }) => [
-      categoryLabels[key.toLowerCase()] || formatCategory(key),
-      ...groups.flatMap((group) => {
-        const metrics = visits[group];
-        return [metrics.visitRecordCount, metrics.estimatedPopulation, metrics.educated];
-      }),
-    ]),
-  ];
 
   return <article className="panel analytics-panel analytics-population-panel">
-    <PanelHeading icon="people" title="Populasi kunci per kunjungan" subtitle="Jumlah catatan kunjungan, estimasi populasi, dan jumlah populasi yang diedukasi" level={3} headingId="population-key-table-heading" download={{ title: "Populasi kunci per kunjungan", rows: downloadRows }} />
+    <PanelHeading icon="people" title="Populasi kunci per kunjungan" subtitle="Jumlah catatan kunjungan, estimasi populasi, dan jumlah populasi yang diedukasi" level={3} headingId="population-key-table-heading" download />
     {analytics.populationKeys.length > 0 ? <>
       <div className="analytics-table-scroll">
         <table className="analytics-population-table" aria-labelledby="population-key-table-heading">
@@ -279,9 +231,6 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
   const visitFrequencyItems = allVisitFrequencyItems.filter(([, count]) => count > 0);
   const activeVisit = selectedVisit === "later" && analytics?.visits.later.total === 0 ? "visit1" : selectedVisit;
   const selectedVisitSummary = analytics?.visits[activeVisit];
-  const visitDownloadRows: CsvRows = selectedVisitSummary
-    ? getVisitSummaryCsvRows(selectedVisitSummary)
-    : [["Keterangan", "Nilai"], ["Data", "Tidak tersedia"]];
 
   return <section className="grid gap-4" aria-label="Analitik data hotspot">
     <div className="flex flex-col gap-3 rounded-2xl border border-teal-100 bg-gradient-to-r from-teal-50/80 to-white px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
@@ -315,7 +264,7 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
     {analytics ? <section className="analytics-details" aria-label="Analitik lengkap seluruh kunjungan">
       <PopulationKeyTable analytics={analytics} />
       <article className="panel analytics-panel">
-        <div className="analytics-detail-heading"><div><p className="eyebrow">Perbandingan wilayah dan hotspot</p><h3>Analitik per kunjungan</h3></div><CardCsvDownload title={`Analitik per kunjungan ${visitLabels[activeVisit]}`} rows={visitDownloadRows} /></div>
+        <div className="analytics-detail-heading"><div><p className="eyebrow">Perbandingan wilayah dan hotspot</p><h3>Analitik per kunjungan</h3></div><CardImageDownload title={`Analitik per kunjungan ${visitLabels[activeVisit]}`} /></div>
         <div className="analytics-visit-selector" role="group" aria-label="Pilih jenis kunjungan">
           {visitGroups.filter((group) => group !== "later" || analytics.visits.later.total > 0).map((group) => <button key={group} type="button" aria-pressed={activeVisit === group} className={activeVisit === group ? "is-active" : ""} onClick={() => setSelectedVisit(group)}>{visitLabels[group]} <span>{numberFormatter.format(analytics.visits[group].total)} catatan</span></button>)}
         </div>

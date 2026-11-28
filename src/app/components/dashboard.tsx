@@ -1,5 +1,5 @@
 import { DashboardIcon, type DashboardIconName } from "@/app/components/dashboard-icon";
-import { CardCsvDownload, type CsvRows } from "@/app/components/card-csv-download";
+import { CardImageDownload } from "@/app/components/card-image-download";
 
 type KpiProps = {
   tone: string;
@@ -11,20 +11,20 @@ type KpiProps = {
 };
 
 export function Kpi({ tone, label, value, suffix, note, icon }: KpiProps) {
-  return <article className={`kpi-card kpi-${tone}`}><div className="kpi-top"><span className="kpi-icon"><DashboardIcon name={icon} /></span><CardCsvDownload title={label} rows={[["Metrik", "Nilai", "Catatan"], [label, `${value}${suffix || ""}`, note || ""]]} /></div><small>{label}</small><strong>{value}{suffix && <em>{suffix}</em>}</strong>{note && <span className="kpi-note">{note}</span>}</article>;
+  return <article className={`kpi-card kpi-${tone}`}><div className="kpi-top"><span className="kpi-icon"><DashboardIcon name={icon} /></span><CardImageDownload title={label} /></div><small>{label}</small><strong>{value}{suffix && <em>{suffix}</em>}</strong>{note && <span className="kpi-note">{note}</span>}</article>;
 }
 
-export function PanelHeading({ icon, title, subtitle, tag, download, level = 2, headingId }: {
+export function PanelHeading({ icon, title, subtitle, tag, download = false, level = 2, headingId }: {
   icon: DashboardIconName;
   title: string;
   subtitle: string;
   tag?: string;
-  download?: { title: string; rows: CsvRows };
+  download?: boolean;
   level?: 2 | 3 | 4;
   headingId?: string;
 }) {
   const Heading = level === 2 ? "h2" : level === 3 ? "h3" : "h4";
-  return <div className="panel-heading"><div><Heading id={headingId}><DashboardIcon name={icon} className="heading-icon" />{title}</Heading><p>{subtitle}</p></div>{(download || tag) && <div className="panel-heading-actions">{download && <CardCsvDownload title={download.title} rows={download.rows} />}{tag && <span className="panel-tag">{tag}</span>}</div>}</div>;
+  return <div className="panel-heading"><div><Heading id={headingId}><DashboardIcon name={icon} className="heading-icon" />{title}</Heading><p>{subtitle}</p></div>{(download || tag) && <div className="panel-heading-actions">{download && <CardImageDownload title={title} />}{tag && <span className="panel-tag">{tag}</span>}</div>}</div>;
 }
 
 export function Risk({ label, value, tone }: { label: string; value: string; tone: string }) {
