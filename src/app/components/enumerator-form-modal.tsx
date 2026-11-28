@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import { addDoc, arrayUnion, collection, doc, updateDoc } from "firebase/firestore";
+import { arrayUnion, doc, updateDoc } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { DashboardIcon } from "@/app/components/dashboard-icon";
 import { EnumeratorFormFields } from "@/app/components/enumerator-form";
@@ -59,7 +59,7 @@ export function GpsConfirmationDialog({ mode, result, startedAt, onCancel, onAcc
   </dialog>;
 }
 
-export function EnumeratorForm({ user, profile, existingHotspots, revision, onClose, onSaved }: { user: User; profile: UserProfile | null; existingHotspots: Hotspot[]; revision: Hotspot | null; onClose: () => void; onSaved: () => void }) {
+export function EnumeratorForm({ user, profile, existingHotspots, revision, adminEdit = false, onClose, onSaved }: { user: User; profile: UserProfile | null; existingHotspots: Hotspot[]; revision: Hotspot | null; adminEdit?: boolean; onClose: () => void; onSaved: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [previousVisits, setPreviousVisits] = useState<PreviousHotspot[]>(existingHotspots);
@@ -78,7 +78,7 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
   const [visitMode, setVisitMode] = useState<"initial" | "follow_up">(revision?.visitType || "initial");
   const [previousHotspotId, setPreviousHotspotId] = useState(revision?.previousVisitId || "");
   const [gps, setGps] = useState(revision?.coordinates || "");
-  const [manualGps, setManualGps] = useState(Boolean(revision?.koordinatManual && profile?.manualGpsEnabled));
+  const [manualGps, setManualGps] = useState(Boolean(revision?.koordinatManual && (adminEdit || profile?.manualGpsEnabled)));
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsCandidate, setGpsCandidate] = useState<{ location: string; latitude: string; longitude: string; accuracy: number } | null>(null);
   const [gpsDialogMode, setGpsDialogMode] = useState<"searching" | "result" | null>(null);
@@ -197,7 +197,7 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
   const hotspotIdentity = JSON.stringify([hotspotName.trim(), village.trim(), address.trim()]);
   const activeHotspotCode = revision?.hotspotCode || (hotspotCodeIdentity === hotspotIdentity ? hotspotCode : "");
   return <>
-    <EnumeratorFormFields user={user} profile={profile} error={error} saving={saving} gps={gps} manualGps={manualGps} onChangeGps={setGps} onManualGpsChange={changeManualGps} onUseCurrentLocation={useCurrentLocation} onClose={onClose} onSubmit={submit} locationType={locationType} setLocationType={setLocationType} locationSubtype={locationSubtype} setLocationSubtype={setLocationSubtype} statusHotspot={statusHotspot} setStatusHotspot={setStatusHotspot} hotspotCode={activeHotspotCode} hotspotCodeLoading={hotspotCodeLoading} hotspotName={hotspotName} setHotspotName={setHotspotName} district={district} setDistrict={setDistrict} village={village} setVillage={setVillage} address={address} setAddress={setAddress} districts={malangKelurahan} visitMode={visitMode} setVisitMode={changeVisitMode} previousHotspotId={previousHotspotId} setPreviousHotspotId={(id) => { if (!revision) setPreviousHotspotId(id); }} previousHotspots={previousVisits} previousVisitsLoading={previousVisitsLoading} onSelectPreviousHotspot={(id) => { if (!revision) selectPreviousHotspot(id); }} locationSubtypes={locationSubtypes} revision={revision} />
+    <EnumeratorFormFields user={user} profile={profile} error={error} saving={saving} gps={gps} manualGps={manualGps} onChangeGps={setGps} onManualGpsChange={changeManualGps} onUseCurrentLocation={useCurrentLocation} onClose={onClose} onSubmit={submit} locationType={locationType} setLocationType={setLocationType} locationSubtype={locationSubtype} setLocationSubtype={setLocationSubtype} statusHotspot={statusHotspot} setStatusHotspot={setStatusHotspot} hotspotCode={activeHotspotCode} hotspotCodeLoading={hotspotCodeLoading} hotspotName={hotspotName} setHotspotName={setHotspotName} district={district} setDistrict={setDistrict} village={village} setVillage={setVillage} address={address} setAddress={setAddress} districts={malangKelurahan} visitMode={visitMode} setVisitMode={changeVisitMode} previousHotspotId={previousHotspotId} setPreviousHotspotId={(id) => { if (!revision) setPreviousHotspotId(id); }} previousHotspots={previousVisits} previousVisitsLoading={previousVisitsLoading} onSelectPreviousHotspot={(id) => { if (!revision) selectPreviousHotspot(id); }} locationSubtypes={locationSubtypes} revision={revision} adminEdit={adminEdit} />
     {saving && <FormSubmissionLoading />}
     <GpsConfirmationDialog key={gpsStartedAt} mode={gpsDialogMode} result={gpsCandidate} startedAt={gpsStartedAt} onCancel={cancelGps} onAccept={acceptGps} onRetry={retryGps} />
   </>;
@@ -304,7 +304,7 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
       return file instanceof File && file.size ? file : null;
     });
     if (!revision && selectedDocuments.slice(0, 2).some((file) => !file)) return setError("Dua foto dokumentasi wajib dipilih.");
-    if (manualGps && !profile?.manualGpsEnabled) return setError("Input GPS manual tidak diizinkan untuk akun ini.");
+    if (manualGps && !adminEdit && !profile?.manualGpsEnabled) return setError("Input GPS manual tidak diizinkan untuk akun ini.");
     if (!gps) return setError(manualGps ? "Lintang dan bujur GPS wajib diisi." : "Titik koordinat GPS wajib diambil dari perangkat.");
     if (manualGps) {
       const coordinates = gps.split(",").map((part) => part.trim());
@@ -325,10 +325,38 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
       }
     }
     const educated = Number(form.get("jumlahDiedukasi") || 0);
+    const requestId = submissionIdempotencyKey.current || crypto.randomUUID();
+    submissionIdempotencyKey.current = requestId;
+    let visitRequest: { mode: "initial" | "follow_up"; previousVisitId: string; token: string } | null = null;
     setSaving(true);
     setError("");
     try {
-      submissionIdempotencyKey.current ||= crypto.randomUUID();
+      if (!revision) {
+        const selectedVisitMode = String(form.get("visitMode") || "");
+        const selectedPreviousVisitId = String(form.get("previousHotspotId") || "").trim();
+        if (selectedVisitMode !== "initial" && selectedVisitMode !== "follow_up") {
+          throw new Error("Pilih jenis kunjungan yang valid.");
+        }
+        if (selectedVisitMode === "follow_up" && !selectedPreviousVisitId) {
+          throw new Error("Pilih hotspot dan kunjungan sebelumnya untuk Kunjungan 2.");
+        }
+        const token = await user.getIdToken();
+        const preflightResponse = await fetch("/api/submissions/visit", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: selectedVisitMode,
+            hotspotCode: activeHotspotCode,
+            previousVisitId: selectedPreviousVisitId,
+            requestId,
+          }),
+        });
+        const preflightResult = await preflightResponse.json().catch(() => null) as { error?: string } | null;
+        if (!preflightResponse.ok) {
+          throw new Error(preflightResult?.error || "Riwayat kunjungan gagal diverifikasi.");
+        }
+        visitRequest = { mode: selectedVisitMode, previousVisitId: selectedPreviousVisitId, token };
+      }
       const uploadResults: Array<{ index: number; fileName: string; fileId: string; fileUrl: string }> = [];
       for (const [index, document] of selectedDocuments.entries()) {
         if (!document) continue;
@@ -368,7 +396,7 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
       if (revision) {
         const legacyCoordinatorRevision = revision.workflowStage === "awaiting_enumerator_signature"
           && revision.coordinatorReviewStatus === "Perlu perbaikan";
-        if ((revision.workflowStage !== "needs_revision" && !legacyCoordinatorRevision) || revision.enumeratorUid !== user.uid) {
+        if (!adminEdit && ((revision.workflowStage !== "needs_revision" && !legacyCoordinatorRevision) || revision.enumeratorUid !== user.uid)) {
           throw new Error("Data ini tidak lagi tersedia untuk direvisi.");
         }
         const revisedDocuments: Array<{ name: string; fileId?: string; url?: string; idempotencyKey?: string }> = [...(revision.documents || [])];
@@ -382,6 +410,43 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
         });
         if (revisedDocuments.length < 2) throw new Error("Dua foto dokumentasi harus tersedia. Pilih foto pengganti yang belum tersimpan.");
         const revisedAt = new Date().toISOString();
+        if (adminEdit) {
+          const token = await user.getIdToken();
+          const updateResponse = await fetch("/api/admin/submissions/update", {
+            method: "PATCH",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              submissionId: revision.id,
+              namaHotspot: String(form.get("namaHotspot") || "").trim(),
+              kecamatan: String(form.get("kecamatan") || "").trim(),
+              kelurahan: String(form.get("kelurahan") || "").trim(),
+              alamat: String(form.get("alamat") || "").trim(),
+              koordinat: gps,
+              koordinatManual: manualGps,
+              statusHotspot: String(form.get("statusHotspot") || "").trim(),
+              populasiKunci: form.getAll("populasiKunci"),
+              tipeLokasi: String(form.get("tipeLokasi") || "").trim(),
+              subTipeLokasi: String(form.get("subTipeLokasi") || "").trim(),
+              tipeLokasiLainnya: String(form.get("tipeLokasiLainnya") || "").trim(),
+              waktuAktivitas: form.getAll("waktuAktivitas"),
+              estimasiJumlahPopulasi: Number(form.get("estimasiJumlahPopulasi") || 0),
+              jumlahDiedukasi: educated,
+              catatan: String(form.get("catatan") || "").trim(),
+              sumberInformasi: String(form.get("sumberInformasi") || "").trim(),
+              noHpInforman: String(form.get("noHpInforman") || "").trim(),
+              keteranganAktivitas: String(form.get("keteranganAktivitas") || "").trim(),
+              kondisiSaatPemetaan: String(form.get("kondisiSaatPemetaan") || "").trim(),
+              kodeHotspot: String(form.get("kodeHotspot") || "").trim(),
+              visitType: String(form.get("visitMode") || revision.visitType || "initial"),
+              previousVisitId: String(form.get("previousHotspotId") || revision.previousVisitId || "").trim(),
+              documents: revisedDocuments,
+            }),
+          });
+          const updateResult = await updateResponse.json().catch(() => null) as { error?: string } | null;
+          if (!updateResponse.ok) throw new Error(updateResult?.error || "Data hotspot gagal diperbarui.");
+          onSaved();
+          return;
+        }
         const returnedByAnalyst = revision.coordinatorReviewStatus === "Valid" && revision.qc === "Perlu perbaikan";
         const revisionStage: WorkflowStage = returnedByAnalyst ? "analyst_review" : "coordinator_review";
         await updateDoc(doc(db, "submissions", revision.id), {
@@ -424,73 +489,51 @@ export function EnumeratorForm({ user, profile, existingHotspots, revision, onCl
         onSaved();
         return;
       }
-      const normalizedHotspotCode = String(form.get("kodeHotspot") || "").trim().toUpperCase();
-      const selectedVisitMode = String(form.get("visitMode") || "");
-      const selectedPreviousVisitId = String(form.get("previousHotspotId") || "").trim();
-      if (selectedVisitMode !== "initial" && selectedVisitMode !== "follow_up") {
-        throw new Error("Pilih jenis kunjungan yang valid.");
-      }
-      if (selectedVisitMode === "follow_up" && !selectedPreviousVisitId) {
-        throw new Error("Pilih hotspot dan kunjungan sebelumnya untuk Kunjungan 2.");
-      }
-      const token = await user.getIdToken();
+      if (!visitRequest) throw new Error("Sesi kunjungan tidak valid. Silakan coba lagi.");
       const visitResponse = await fetch("/api/submissions/visit", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${visitRequest.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          mode: selectedVisitMode,
-          hotspotCode: normalizedHotspotCode,
-          previousVisitId: selectedPreviousVisitId,
+          mode: visitRequest.mode,
+          hotspotCode: activeHotspotCode,
+          previousVisitId: visitRequest.previousVisitId,
+          requestId,
+          submission: {
+            namaHotspot: String(form.get("namaHotspot") || "").trim(),
+            kecamatan: String(form.get("kecamatan") || "").trim(),
+            kelurahan: String(form.get("kelurahan") || "").trim(),
+            alamat: String(form.get("alamat") || "").trim(),
+            koordinat: gps,
+            koordinatManual: manualGps,
+            statusHotspot: String(form.get("statusHotspot") || "").trim(),
+            populasiKunci: form.getAll("populasiKunci"),
+            tipeLokasi: String(form.get("tipeLokasi") || "").trim(),
+            subTipeLokasi: String(form.get("subTipeLokasi") || "").trim(),
+            tipeLokasiLainnya: String(form.get("tipeLokasiLainnya") || "").trim(),
+            waktuAktivitas: form.getAll("waktuAktivitas"),
+            estimasiJumlahPopulasi: Number(form.get("estimasiJumlahPopulasi") || 0),
+            jumlahDiedukasi: educated,
+            catatan: String(form.get("catatan") || "").trim(),
+            sumberInformasi: String(form.get("sumberInformasi") || "").trim(),
+            noHpInforman: String(form.get("noHpInforman") || "").trim(),
+            keteranganAktivitas: String(form.get("keteranganAktivitas") || "").trim(),
+            kondisiSaatPemetaan: String(form.get("kondisiSaatPemetaan") || "").trim(),
+            documents: uploadResults.map((uploadResult) => ({
+              name: uploadResult.fileName,
+              fileId: uploadResult.fileId,
+              url: uploadResult.fileUrl,
+              idempotencyKey: `${submissionIdempotencyKey.current}-${uploadResult.index + 1}`,
+            })),
+          },
         }),
       });
       const visitResult = await visitResponse.json().catch(() => null) as {
         error?: string;
-        visitType?: "initial" | "follow_up";
-        visitNumber?: number;
-        previousVisitId?: string;
-        visitReason?: string;
+        success?: boolean;
       } | null;
-      if (!visitResponse.ok || !visitResult?.visitType || !visitResult.visitNumber) {
-        throw new Error(visitResult?.error || "Riwayat kunjungan gagal diverifikasi.");
+      if (!visitResponse.ok || !visitResult?.success) {
+        throw new Error(visitResult?.error || "Data kunjungan gagal disimpan.");
       }
-      await addDoc(collection(db, "submissions"), {
-        enumeratorUid: user.uid,
-        enumeratorUsername: profile?.username || "",
-        enumeratorName: profile?.nama || user.email || "",
-        organisasi: String(form.get("organisasi") || "").trim(),
-        kodeHotspot: String(form.get("kodeHotspot") || "").trim(),
-        hotspotKey: normalizedHotspotCode,
-        visitType: visitResult.visitType,
-        visitNumber: visitResult.visitNumber,
-        previousVisitId: visitResult.previousVisitId || "",
-        visitReason: visitResult.visitReason || "",
-        visitedAt: new Date().toISOString(),
-        namaHotspot: String(form.get("namaHotspot") || "").trim(),
-        kecamatan: String(form.get("kecamatan") || "").trim(),
-        kelurahan: String(form.get("kelurahan") || "").trim(),
-        alamat: String(form.get("alamat") || "").trim(),
-        koordinat: gps,
-        koordinatManual: manualGps,
-        statusHotspot: String(form.get("statusHotspot") || "").trim(),
-        statusVerifikasi: String(form.get("statusHotspot") || "").trim() === "perlu_verifikasi" ? "perlu_verifikasi" : "terverifikasi_lapangan",
-        populasiKunci: form.getAll("populasiKunci"),
-        tipeLokasi: String(form.get("tipeLokasi") || "").trim(),
-        subTipeLokasi: String(form.get("subTipeLokasi") || "").trim(),
-        tipeLokasiLainnya: String(form.get("tipeLokasiLainnya") || "").trim(),
-        waktuAktivitas: form.getAll("waktuAktivitas"),
-        estimasiJumlahPopulasi: Number(form.get("estimasiJumlahPopulasi") || 0),
-        jumlahDiedukasi: educated,
-        catatan: String(form.get("catatan") || "").trim(),
-        sumberInformasi: String(form.get("sumberInformasi") || "").trim(),
-        noHpInforman: String(form.get("noHpInforman") || "").trim(),
-        keteranganAktivitas: String(form.get("keteranganAktivitas") || "").trim(),
-        kondisiSaatPemetaan: String(form.get("kondisiSaatPemetaan") || "").trim(),
-        document: { name: uploadResults[0].fileName, fileId: uploadResults[0].fileId, url: uploadResults[0].fileUrl, idempotencyKey: `${submissionIdempotencyKey.current}-1` },
-        documents: uploadResults.map((uploadResult, index) => ({ name: uploadResult.fileName, fileId: uploadResult.fileId, url: uploadResult.fileUrl, idempotencyKey: `${submissionIdempotencyKey.current}-${index + 1}` })),
-        qcStatus: "pending",
-        workflowStage: "submitted",
-        createdAt: new Date().toISOString(),
-      });
       onSaved();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Data gagal disimpan.");

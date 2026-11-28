@@ -121,11 +121,11 @@ function PopulationKeyTable({ analytics }: { analytics: DashboardAnalyticsSummar
   const groups = analytics.visits.later.total > 0 ? visitGroups : visitGroups.slice(0, 2);
 
   return <article className="panel analytics-panel analytics-population-panel">
-    <PanelHeading icon="people" title="Populasi kunci per kunjungan" subtitle="Jumlah KD, estimasi populasi, dan jumlah populasi yang diedukasi" level={3} headingId="population-key-table-heading" />
+    <PanelHeading icon="people" title="Populasi kunci per kunjungan" subtitle="Jumlah catatan kunjungan, estimasi populasi, dan jumlah populasi yang diedukasi" level={3} headingId="population-key-table-heading" />
     {analytics.populationKeys.length > 0 ? <>
       <div className="analytics-table-scroll">
         <table className="analytics-population-table" aria-labelledby="population-key-table-heading">
-          <caption className="visually-hidden">Jumlah KD, estimasi populasi, dan jumlah diedukasi per populasi kunci dan kunjungan</caption>
+          <caption className="visually-hidden">Jumlah catatan kunjungan, estimasi populasi, dan jumlah diedukasi per populasi kunci dan kunjungan</caption>
           <colgroup><col /></colgroup>{groups.map((group) => <colgroup key={group}><col span={3} /></colgroup>)}
           <thead>
             <tr>
@@ -133,7 +133,7 @@ function PopulationKeyTable({ analytics }: { analytics: DashboardAnalyticsSummar
               {groups.map((group, groupIndex) => <th key={group} scope="colgroup" colSpan={3} className={groupIndex > 0 ? "analytics-visit-group-start" : undefined}>{visitLabels[group]}</th>)}
             </tr>
             <tr>{groups.flatMap((group, groupIndex) => [
-              <th key={`${group}-kd`} scope="col" className={groupIndex > 0 ? "analytics-visit-group-start" : undefined}>Jumlah KD</th>,
+              <th key={`${group}-records`} scope="col" className={groupIndex > 0 ? "analytics-visit-group-start" : undefined}>Jumlah catatan</th>,
               <th key={`${group}-estimate`} scope="col">Estimasi populasi</th>,
               <th key={`${group}-educated`} scope="col">Diedukasi</th>,
             ])}</tr>
@@ -143,7 +143,7 @@ function PopulationKeyTable({ analytics }: { analytics: DashboardAnalyticsSummar
             {groups.flatMap((group, groupIndex) => {
               const metrics = visits[group];
               return [
-                <td key={`${group}-kd`} className={populationMetricClass(groupIndex, metrics.kdCount)}>{numberFormatter.format(metrics.kdCount)}</td>,
+                <td key={`${group}-records`} className={populationMetricClass(groupIndex, metrics.visitRecordCount)}>{numberFormatter.format(metrics.visitRecordCount)}</td>,
                 <td key={`${group}-estimate`} className={populationMetricClass(groupIndex, metrics.estimatedPopulation)}>{numberFormatter.format(metrics.estimatedPopulation)}</td>,
                 <td key={`${group}-educated`} className={populationMetricClass(groupIndex, metrics.educated)}>{numberFormatter.format(metrics.educated)}</td>,
               ];
@@ -151,7 +151,7 @@ function PopulationKeyTable({ analytics }: { analytics: DashboardAnalyticsSummar
           </tr>)}</tbody>
         </table>
       </div>
-      <p className="analytics-table-note">Jumlah KD dihitung dari catatan kunjungan. Jika satu catatan memilih beberapa populasi kunci, catatan dan estimasinya masuk ke setiap kategori tersebut.</p>
+      <p className="analytics-table-note">Nilai ini menghitung catatan kunjungan, bukan orang unik. Jika satu catatan memilih beberapa populasi kunci, catatan dan estimasinya masuk ke setiap kategori tersebut.</p>
     </> : <p className="analytics-empty">Belum ada data populasi kunci.</p>}
   </article>;
 }
@@ -199,6 +199,9 @@ export function DashboardAnalytics({ summary, canLoadMore, onLoadMore, loading }
     </section>}
     {hotspotSummary && hotspotSummary.missingCodeVisits > 0 && <p className="dashboard-summary-error" role="status">
       {numberFormatter.format(hotspotSummary.missingCodeVisits)} catatan kunjungan tanpa kode hotspot belum dapat dihitung sebagai hotspot unik. Lengkapi atau tautkan kodenya untuk hasil yang akurat.
+    </p>}
+    {hotspotSummary && hotspotSummary.visitFrequency.threeOrMore > 0 && <p className="dashboard-summary-error" role="status">
+      {numberFormatter.format(hotspotSummary.visitFrequency.threeOrMore)} hotspot memiliki catatan 3+ kunjungan. Periksa data lama; pengiriman baru sekarang dibatasi maksimal dua kunjungan per hotspot.
     </p>}
     {summary ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <DistributionPanel icon="status" title="Status hotspot unik" subtitle="Status pada kunjungan terbaru" items={statusItems} hotspotCount={hotspotCount} />

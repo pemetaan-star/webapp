@@ -57,9 +57,10 @@ type EnumeratorFormFieldsProps = {
     mappingCondition?: string;
     locationSubtypeOther?: string;
   } | null;
+  adminEdit?: boolean;
 };
 
-export function EnumeratorFormFields({ user, profile, error, saving, gps, manualGps, onChangeGps, onManualGpsChange, onUseCurrentLocation, onClose, onSubmit, locationType, setLocationType, locationSubtype, setLocationSubtype, statusHotspot, setStatusHotspot, hotspotCode, hotspotCodeLoading, hotspotName, setHotspotName, district, setDistrict, village, setVillage, address, setAddress, districts, visitMode, setVisitMode, previousHotspotId, setPreviousHotspotId, previousHotspots, previousVisitsLoading, onSelectPreviousHotspot, locationSubtypes, revision }: EnumeratorFormFieldsProps) {
+export function EnumeratorFormFields({ user, profile, error, saving, gps, manualGps, onChangeGps, onManualGpsChange, onUseCurrentLocation, onClose, onSubmit, locationType, setLocationType, locationSubtype, setLocationSubtype, statusHotspot, setStatusHotspot, hotspotCode, hotspotCodeLoading, hotspotName, setHotspotName, district, setDistrict, village, setVillage, address, setAddress, districts, visitMode, setVisitMode, previousHotspotId, setPreviousHotspotId, previousHotspots, previousVisitsLoading, onSelectPreviousHotspot, locationSubtypes, revision, adminEdit = false }: EnumeratorFormFieldsProps) {
   const availableSubtypes = locationSubtypes[locationType] || [];
   const gpsParts = gps.split(",");
   const changeGpsPart = (index: number, value: string) => {

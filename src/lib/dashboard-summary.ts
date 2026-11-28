@@ -66,7 +66,7 @@ export type AnalyticsDistributionItem = {
 };
 
 export type PopulationKeyMetrics = {
-  kdCount: number;
+  visitRecordCount: number;
   estimatedPopulation: number;
   educated: number;
 };

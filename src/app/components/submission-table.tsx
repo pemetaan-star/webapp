@@ -17,6 +17,7 @@ export const SubmissionTable = memo(function SubmissionTable({
   deletingHotspotId,
   onView,
   onRevise,
+  onEdit,
   onDelete,
 }: {
   rows: Hotspot[];
@@ -29,6 +30,7 @@ export const SubmissionTable = memo(function SubmissionTable({
   deletingHotspotId: string | null;
   onView: (hotspot: Hotspot) => void;
   onRevise: (hotspot: Hotspot) => void;
+  onEdit: (hotspot: Hotspot) => void;
   onDelete: (hotspot: Hotspot) => void;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -60,6 +62,7 @@ export const SubmissionTable = memo(function SubmissionTable({
         <td><span className="workflow-badge" data-stage={hotspot.workflowStage}>{workflowStageLabels[hotspot.workflowStage]}</span></td>
         <td><button className="row-action" onClick={() => onView(hotspot)} aria-label={`Lihat detail ${hotspot.name}`}>→</button>
           {isEnumerator && hotspot.workflowStage === "needs_revision" && <button type="button" className="row-action" onClick={() => onRevise(hotspot)} aria-label={`Perbaiki data ${hotspot.name}`} title="Perbaiki data">Revisi</button>}
+          {isAdmin && <button type="button" className="row-action" onClick={() => onEdit(hotspot)} aria-label={`Edit data ${hotspot.name}`} title="Edit data">✎</button>}
           {isAdmin && <button type="button" className="row-action row-action-danger" onClick={() => onDelete(hotspot)} disabled={deletingHotspotId === hotspot.id} aria-label={`Hapus data ${hotspot.name}`}>{deletingHotspotId === hotspot.id ? "…" : "×"}</button>}
         </td>
       </tr>)}{filteredRows.length === 0 && <tr><td colSpan={8} className="empty-state">{loading ? "Memuat data terbaru..." : "Data tidak ditemukan."}</td></tr>}</tbody>

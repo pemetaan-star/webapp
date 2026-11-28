@@ -80,6 +80,7 @@ export default function Home() {
   const [creatingUser, setCreatingUser] = useState(false);
   const [showEnumeratorForm, setShowEnumeratorForm] = useState(false);
   const [revisionSubmission, setRevisionSubmission] = useState<Hotspot | null>(null);
+  const [adminEditingSubmission, setAdminEditingSubmission] = useState(false);
   const [showSupervisionForm, setShowSupervisionForm] = useState(false);
   const [initialSupervisionSubmissionId, setInitialSupervisionSubmissionId] = useState<string | null>(null);
   const [completingSupervisionId, setCompletingSupervisionId] = useState<string | null>(null);
@@ -170,8 +171,8 @@ export default function Home() {
       .flatMap((session) => session.submissionIds),
     [supervisionSessions],
   );
-  const totalVisits = dashboardSummary?.total;
-  const activeNewVisits = dashboardSummary?.active;
+  const totalHotspots = dashboardSummary?.analytics.hotspots.total;
+  const hotspotsVisitedTwice = dashboardSummary?.analytics.hotspots.visitFrequency.twice;
   const pendingQc = dashboardSummary?.pendingQc;
   const hivPositive = dashboardSummary?.hivPositive;
   const hivTests = dashboardSummary?.hivTests;
@@ -186,13 +187,6 @@ export default function Home() {
       0,
     ), 0)
     : undefined;
-  const visitCompositionNote = dashboardSummary
-    ? `${dashboardSummary.analytics.visits.visit1.total.toLocaleString("id-ID")} kunjungan pertama · ${(dashboardSummary.analytics.visits.visit2.total + dashboardSummary.analytics.visits.later.total).toLocaleString("id-ID")} kunjungan ulang`
-    : dashboardSummaryLoading
-      ? "Memuat komposisi kunjungan..."
-      : dashboardSummaryError
-        ? "Komposisi kunjungan tidak tersedia"
-        : undefined;
   const hivDataEmpty = hivPositive === 0 && hivTests === 0;
   const hivValue = hivPositive === undefined || hivDataEmpty ? "—" : String(hivPositive);
   const hivSuffix = hivTests === undefined || hivDataEmpty ? "" : `/ ${hivTests} Tes`;
@@ -312,6 +306,13 @@ export default function Home() {
 
   const handleReviseHotspot = useCallback((hotspot: Hotspot) => {
     setRevisionSubmission(hotspot);
+    setAdminEditingSubmission(false);
+    setShowEnumeratorForm(true);
+  }, []);
+
+  const handleEditHotspot = useCallback((hotspot: Hotspot) => {
+    setRevisionSubmission(hotspot);
+    setAdminEditingSubmission(true);
     setShowEnumeratorForm(true);
   }, []);
 
@@ -782,6 +783,7 @@ export default function Home() {
             deletingHotspotId={deletingHotspotId}
             onView={handleViewHotspot}
             onRevise={handleReviseHotspot}
+            onEdit={handleEditHotspot}
             onDelete={handleDeleteHotspot}
           />
         </div>
@@ -792,8 +794,8 @@ export default function Home() {
               : activeDashboardTab === "analytics"
                 ? <>
                   <section className="kpi-grid" aria-label="Ringkasan data">
-                    <Kpi tone="blue" label={isEnumerator ? "TOTAL CATATAN KUNJUNGAN SAYA" : "TOTAL CATATAN KUNJUNGAN"} value={totalVisits === undefined ? "—" : String(totalVisits)} note={visitCompositionNote} icon="database" />
-                    <Kpi tone="teal" label={isEnumerator ? "KUNJUNGAN AKTIF / BARU SAYA" : "KUNJUNGAN HOTSPOT AKTIF / BARU"} value={activeNewVisits === undefined ? "—" : String(activeNewVisits)} icon="activity" />
+                    <Kpi tone="blue" label={isEnumerator ? "TOTAL HOTSPOT SAYA" : "TOTAL HOTSPOT"} value={totalHotspots === undefined ? "—" : String(totalHotspots)} note={dashboardSummary?.analytics.hotspots.missingCodeVisits ? `${dashboardSummary.analytics.hotspots.missingCodeVisits.toLocaleString("id-ID")} catatan tanpa kode belum dihitung unik` : "Dihitung dari kode hotspot unik"} icon="database" />
+                    <Kpi tone="teal" label={isEnumerator ? "HOTSPOT SAYA SUDAH DIKUNJUNGI 2X" : "HOTSPOT SUDAH DIKUNJUNGI 2X"} value={hotspotsVisitedTwice === undefined ? "—" : String(hotspotsVisitedTwice)} note="Maksimal 2 kunjungan per hotspot" icon="activity" />
                     <Kpi tone="amber" label={isEnumerator ? "MENUNGGU PEMERIKSAAN" : "PERLU PEMERIKSAAN"} value={pendingQc === undefined ? "—" : String(pendingQc)} icon="clock" />
                     <Kpi tone="coral" label="HIV+ / JUMLAH TES" value={hivValue} suffix={hivSuffix} icon="heartPulse" />
                   </section>
@@ -843,7 +845,7 @@ export default function Home() {
       />
       {isEnumerator && authUser && <EnumeratorAiAssistant user={authUser} hidden={showEnumeratorForm || showUserManagement || showSupervisionForm || Boolean(selectedSignatureSession) || Boolean(selectedHotspot)} />}
       {showUserManagement && <UserManagementModal users={managedUsers} loading={userManagementLoading} error={userManagementError} editingUser={editingUser} creatingUser={creatingUser} currentUserIds={[authUser?.uid, userProfile?.id]} onClose={() => { setShowUserManagement(false); setEditingUser(null); setCreatingUser(false); }} onAdd={() => { setEditingUser(null); setCreatingUser(true); setUserManagementError(""); }} onCancelEdit={() => { setEditingUser(null); setCreatingUser(false); }} onEdit={(user) => { setEditingUser(user); setCreatingUser(false); }} onSave={saveUserProfile} onCreate={createUserProfile} onDelete={(user) => { setConfirmationError(""); setUserManagementError(""); setPendingConfirmation({ kind: "user-delete", user }); }} />}
-      {showEnumeratorForm && authUser && <EnumeratorForm key={revisionSubmission?.id || "new"} user={authUser} profile={userProfile} existingHotspots={hotspotRows} revision={revisionSubmission} onClose={() => { setShowEnumeratorForm(false); setRevisionSubmission(null); }} onSaved={() => { setShowEnumeratorForm(false); setRevisionSubmission(null); setLastUpdated("sekarang"); refreshSupervisionSessions(); void refreshDashboardSummary(authUser, userProfile); }} />}
+      {showEnumeratorForm && authUser && <EnumeratorForm key={revisionSubmission?.id || "new"} user={authUser} profile={userProfile} existingHotspots={hotspotRows} revision={revisionSubmission} adminEdit={adminEditingSubmission} onClose={() => { setShowEnumeratorForm(false); setRevisionSubmission(null); setAdminEditingSubmission(false); }} onSaved={() => { setShowEnumeratorForm(false); setRevisionSubmission(null); setAdminEditingSubmission(false); setLastUpdated("sekarang"); refreshSupervisionSessions(); void refreshDashboardSummary(authUser, userProfile); }} />}
       {canSupervise && authUser && <CoordinatorSupervisionForm key={initialSupervisionSubmissionId || "default"} open={showSupervisionForm} initialSubmissionId={initialSupervisionSubmissionId} user={authUser} profile={userProfile} rows={hotspotRows} pendingSubmissionIds={pendingSupervisionSubmissionIds} onClose={() => { setInitialSupervisionSubmissionId(null); setShowSupervisionForm(false); }} onSaved={() => {
         setInitialSupervisionSubmissionId(null);
         setShowSupervisionForm(false);

@@ -61,7 +61,7 @@ type MutableHotspotSummary = {
 };
 
 function createPopulationMetrics(): Record<AnalyticsVisitGroup, PopulationKeyMetrics> {
-  const emptyMetrics = (): PopulationKeyMetrics => ({ kdCount: 0, estimatedPopulation: 0, educated: 0 });
+  const emptyMetrics = (): PopulationKeyMetrics => ({ visitRecordCount: 0, estimatedPopulation: 0, educated: 0 });
   return { visit1: emptyMetrics(), visit2: emptyMetrics(), later: emptyMetrics() };
 }
 
@@ -276,7 +276,7 @@ export async function GET(request: Request) {
         const educated = numberOrZero(data.jumlahDiedukasi);
         for (const key of getPopulationKeys(data.populasiKunci)) {
           const metrics = populationKeys.get(key) || createPopulationMetrics();
-          metrics[visitGroup].kdCount += 1;
+          metrics[visitGroup].visitRecordCount += 1;
           metrics[visitGroup].estimatedPopulation += estimatedPopulation;
           metrics[visitGroup].educated += educated;
           populationKeys.set(key, metrics);

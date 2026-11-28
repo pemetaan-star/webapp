@@ -11,12 +11,56 @@ type OverviewRow = {
   status: "Aktif" | "Baru" | "Tidak aktif" | "Perlu verifikasi";
   qc: "Valid" | "Pending" | "Perlu perbaikan";
   coordinates?: string;
+  hotspotCode?: string;
+  visitNumber?: number;
+  createdAt?: string;
 };
 
 function markerShape(isNewHotspot: boolean) {
   return isNewHotspot
     ? `<path d="m15 9.1 1.65 3.35 3.7.54-2.67 2.6.63 3.68L15 17.53l-3.31 1.74.63-3.68-2.67-2.6 3.7-.54L15 9.1Z" fill="#fff"/>`
     : `<circle cx="15" cy="14.5" r="4.5" fill="#fff" fill-opacity=".95"/>`;
+}
+
+function parseCoordinates(value?: string) {
+  const parts = (value || "").trim().split(/[\s,;]+/).map(Number).filter((part) => Number.isFinite(part));
+  if (parts.length !== 2) return null;
+  const [lat, lng] = parts;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+function getHotspotIdentity(row: OverviewRow) {
+  const hotspotCode = row.hotspotCode?.trim().toUpperCase();
+  if (hotspotCode) return `code:${hotspotCode}`;
+  return `legacy:${[row.name, row.area].map((value) => value.trim().toLowerCase()).join("|")}`;
+}
+
+function getLatestHotspots(rows: OverviewRow[]) {
+  const latestByHotspot = new Map<string, OverviewRow>();
+  rows.forEach((row) => {
+    const identity = getHotspotIdentity(row);
+    const existing = latestByHotspot.get(identity);
+    if (!existing) {
+      latestByHotspot.set(identity, row);
+      return;
+    }
+    const visitNumber = row.visitNumber || 1;
+    const existingVisitNumber = existing.visitNumber || 1;
+    const visitDifference = visitNumber - existingVisitNumber;
+    if (visitDifference > 0) {
+      latestByHotspot.set(identity, row);
+      return;
+    }
+    if (visitDifference === 0) {
+      const rowTime = Date.parse(row.createdAt || "");
+      const existingTime = Date.parse(existing.createdAt || "");
+      if (Number.isFinite(rowTime) && (!Number.isFinite(existingTime) || rowTime > existingTime)) {
+        latestByHotspot.set(identity, row);
+      }
+    }
+  });
+  return Array.from(latestByHotspot.values());
 }
 
 function MapMarkerSymbol({ isNewHotspot }: { isNewHotspot: boolean }) {
@@ -27,18 +71,16 @@ function MapMarkerSymbol({ isNewHotspot }: { isNewHotspot: boolean }) {
 }
 
 export function DashboardOverview({ rows }: { rows: OverviewRow[] }) {
-  const coordinateCount = rows.filter((row) => {
-    const [latitude, longitude] = (row.coordinates || "").split(/[\s,]+/).map(Number);
-    return Number.isFinite(latitude) && Number.isFinite(longitude);
-  }).length;
+  const latestHotspots = useMemo(() => getLatestHotspots(rows), [rows]);
+  const coordinateCount = latestHotspots.filter((row) => parseCoordinates(row.coordinates) !== null).length;
 
   return <section className="real-overview" aria-label="Peta sebaran hotspot"><article className="panel map-panel">
-    <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${rows.length} catatan yang dimuat; ${coordinateCount} memiliki koordinat. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" />
+    <PanelHeading icon="map" title="Peta Persebaran Hotspot" subtitle={`Peta menampilkan ${latestHotspots.length} hotspot unik; ${coordinateCount} memiliki koordinat kunjungan terbaru. Daftar teks tersedia sebagai alternatif.`} tag="DATA LAPANGAN" />
     <div className="hotspot-map-legend" aria-label="Legenda peta">
       <span><MapMarkerSymbol isNewHotspot />Hotspot baru (bintang)</span>
       <span><MapMarkerSymbol isNewHotspot={false} />Hotspot lama (titik)</span>
     </div>
-    <RealLeafletMap rows={rows} />
+    <RealLeafletMap rows={latestHotspots} />
   </article></section>;
 }
 
@@ -47,8 +89,8 @@ function RealLeafletMap({ rows }: { rows: OverviewRow[] }) {
   const instanceRef = useRef<LeafletMap | null>(null);
   const layerRef = useRef<LayerGroup | null>(null);
   const points = useMemo(() => rows.map((row) => {
-    const [lat, lng] = (row.coordinates || "").split(/[\s,]+/).map(Number);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { row, lat, lng } : null;
+    const coordinates = parseCoordinates(row.coordinates);
+    return coordinates ? { row, lat: coordinates.lat, lng: coordinates.lng } : null;
   }).filter((point): point is { row: OverviewRow; lat: number; lng: number } => point !== null), [rows]);
 
   useEffect(() => {
