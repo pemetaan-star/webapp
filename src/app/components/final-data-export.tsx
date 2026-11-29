@@ -73,7 +73,7 @@ export function FinalDataExport({ user }: { user: User | null }) {
   return <section className="panel final-data-export" aria-label="Unduh rekapitulasi data final">
     <div>
       <strong>Rekapitulasi Database Final</strong>
-      <p>Hanya data berstatus Database final. File SPSS dapat dibuka langsung di IBM SPSS Statistics.</p>
+      <p>Hanya data berstatus Database final. File Excel memisahkan Kunjungan 1 dan 2 ke lembar berbeda. CSV dan SPSS tetap memuat satu tabel dengan kolom jenis dan nomor kunjungan.</p>
     </div>
     <div className="final-data-export-menu" ref={menuRef}>
       <button

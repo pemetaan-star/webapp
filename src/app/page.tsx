@@ -11,7 +11,6 @@ import { DashboardLoading } from "@/app/components/dashboard-loading";
 import { LoginScreen } from "@/app/components/login-screen";
 import { SubmissionTable } from "@/app/components/submission-table";
 import { ActionConfirmationDialog } from "@/app/components/action-confirmation-dialog";
-import { MaintenanceNoticeDialog } from "@/app/components/maintenance-notice-dialog";
 import { ReviewDetailModal, ReviewQcModal, type AiQcSuggestion } from "@/app/components/review-modals";
 import { mapSubmissionSnapshot } from "@/app/components/dashboard-data-mappers";
 import type { Hotspot, UserProfile } from "@/app/components/dashboard-types";
@@ -74,7 +73,6 @@ export default function Home() {
   const [loginError, setLoginError] = useState("");
   const [lastUpdated, setLastUpdated] = useState("baru saja");
   const [showUserManagement, setShowUserManagement] = useState(false);
-  const [showMaintenanceNotice, setShowMaintenanceNotice] = useState(false);
   const [managedUsers, setManagedUsers] = useState<UserProfile[]>([]);
   const [userManagementLoading, setUserManagementLoading] = useState(false);
   const [userManagementError, setUserManagementError] = useState("");
@@ -103,13 +101,6 @@ export default function Home() {
   const roleKey = normalizeRole(userProfile?.role);
   const isEnumerator = roleKey === "enumerator";
 
-  useEffect(() => {
-    if (!authReady || !isLoggedIn || !roleKey || isEnumerator) return;
-    const timer = window.setTimeout(() => setShowMaintenanceNotice(true), 0);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [authReady, isLoggedIn, isEnumerator, roleKey]);
   const {
     rows: hotspotRows,
     setRows: setHotspotRows,
@@ -909,10 +900,6 @@ export default function Home() {
           ) : null}
         </div>
       </main>
-      <MaintenanceNoticeDialog
-        open={showMaintenanceNotice}
-        onClose={() => setShowMaintenanceNotice(false)}
-      />
       <ActionConfirmationDialog
         open={pendingConfirmation !== null}
         title={confirmationDetails?.title || ""}

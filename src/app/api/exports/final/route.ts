@@ -1,4 +1,4 @@
-import { makeCsv, makeSav, makeXlsx, type FinalExportColumn, type FinalExportRecord } from "@/lib/final-export-formats";
+import { makeCsv, makeSav, makeXlsx, type FinalExportColumn, type FinalExportRecord, type FinalExportSheet } from "@/lib/final-export-formats";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 
 type ExportColumn = FinalExportColumn & { source: string };
@@ -165,6 +165,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function getVisitNumber(data: Record<string, unknown>): number {
+  const visitNumber = Number(data.visitNumber);
+  if (Number.isInteger(visitNumber) && visitNumber > 0) return visitNumber;
+  return data.visitType === "follow_up" ? 2 : 1;
+}
+
 function parseCoordinates(value: unknown): [number | null, number | null] {
   let latitude: unknown;
   let longitude: unknown;
@@ -277,6 +283,10 @@ function mapExportRecord(id: string, data: Record<string, unknown>): ExportRecor
             .join(", ")
         : column.source.startsWith("__documentUrl")
           ? googleDriveUrl(documents[Number(column.source.slice("__documentUrl".length)) - 1])
+        : column.source === "visitNumber"
+          ? getVisitNumber(data)
+        : column.source === "visitType"
+          ? data.visitType || (getVisitNumber(data) === 2 ? "follow_up" : "initial")
         : data[column.source];
     if (column.type === "date" || column.type === "datetime") {
       return [column.key, dateIsoValue(value)];
@@ -349,9 +359,16 @@ export async function GET(request: Request) {
         return value !== null && value !== undefined && (typeof value !== "string" || value.trim() !== "");
       }),
     );
+    const visitSheets: FinalExportSheet[] = [
+      { name: "Kunjungan 1", rows: submissions.filter((row) => row.nomor_kunjungan === 1) },
+      { name: "Kunjungan 2", rows: submissions.filter((row) => row.nomor_kunjungan === 2) },
+    ];
+    const laterVisits = submissions.filter((row) => typeof row.nomor_kunjungan === "number" && row.nomor_kunjungan > 2);
+    if (laterVisits.length) visitSheets.push({ name: "Kunjungan 3+", rows: laterVisits });
+
     const bytes = format === "csv"
       ? makeCsv(outputColumns, submissions)
-      : format === "xlsx" ? makeXlsx(outputColumns, submissions) : makeSav(outputColumns, submissions);
+      : format === "xlsx" ? makeXlsx(outputColumns, visitSheets) : makeSav(outputColumns, submissions);
     const contentType = format === "csv"
       ? "text/csv; charset=utf-8"
       : format === "xlsx"
